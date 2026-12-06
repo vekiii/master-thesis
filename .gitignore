@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Data and large artifacts (kept on Google Drive)
+data/
+*.tfrecord
+*.zip
+*.tar.gz
+*.npz
+*.h5
+*.keras
+checkpoints/
+
+# ESP-IDF
+firmware/**/build/
+firmware/**/managed_components/
+firmware/**/sdkconfig.old
+firmware/**/dependencies.lock
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
