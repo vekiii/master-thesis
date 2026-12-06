@@ -21,6 +21,10 @@ firmware/**/managed_components/
 firmware/**/sdkconfig.old
 firmware/**/dependencies.lock
 
+# Google Drive for desktop temp folders
+.tmp.drivedownload/
+.tmp.driveupload/
+
 # OS / editors
 .DS_Store
 Thumbs.db
