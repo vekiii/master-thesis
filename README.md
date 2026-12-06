@@ -24,7 +24,8 @@ Data and trained models live on Google Drive, not in the repository:
 
 ```
 MyDrive/master_rad/
-├── data/vww_160/   train/ val/ test/ TFRecord shards, vww_metadata.csv.gz, dataset_summary.json
+├── data/vww_160/   train/ val/ test/ TFRecord shards (160×160 JPEG), vww_metadata.csv.gz, dataset_summary.json
+├── data/vww_96/    x_/y_/id_{train,val,test}.npy (96×96 raw uint8), vww_metadata.csv.gz, dataset_summary.json
 ├── models/         (later) Keras models and .tflite files
 └── results/        (later) per-experiment JSON written by the notebooks
 ```
@@ -41,7 +42,8 @@ MyDrive/master_rad/
 
 | # | Notebook | Runtime | Purpose |
 |---|----------|---------|---------|
-| 01 | [01_prepare_vww.ipynb](notebooks/01_prepare_vww.ipynb) | CPU | Build VWW from COCO 2014 → TFRecords on Drive |
+| 01 | [01_prepare_vww.ipynb](notebooks/01_prepare_vww.ipynb) | CPU | Build VWW from COCO 2014 → 160×160 JPEG TFRecords on Drive |
+| 01b | [01b_prepare_vww_96.ipynb](notebooks/01b_prepare_vww_96.ipynb) | CPU | Same images/splits, resized from the originals to 96×96 → raw uint8 `.npy` on Drive |
 
 To run a notebook: in Colab, *File → Upload notebook* (or open it from Drive), then *Runtime → Run all*.
 
@@ -59,5 +61,7 @@ part of its training data (mlcommons/tiny issue #135).
 
 ## Credits
 
-* EdgeDCNet models: M. Grujev, https://github.com/milangrujev-ivi/EdgeDCNetModels
+* EdgeDCNet models: M. Grujev, https://github.com/milangrujev-ivi/EdgeDCNetModels; paper: M. Grujev et al.,
+  "An efficient real-time apple disease classification approach using a novel lightweight neural network on an
+  Arduino edge device", SSRN preprint, https://ssrn.com/abstract=5430189
 * COCO: Lin et al., 2014. Visual Wake Words: Chowdhery et al., 2019.

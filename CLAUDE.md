@@ -17,7 +17,8 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
   - Koraci blokova 1,2,1,2,1,2,1,2,1; kanali 3→6→12→12→24→24→48→48→48→48.
   - Glava: MaxPool2D(3×3) → Dropout(0.1) → Flatten → Dense(2, sigmoid), binary CE. ~11.4k parametara.
   - Poznati problemi: MaxPool 3×3 glava zavisi od rezolucije (na 160×160 ignoriše 16/25 pozicija poslednje 5×5 mape); nema BN ni biasa; vrlo uzak stem.
-  - Provereno u repou: podrazumevani ulaz 160×160; tačno 11.366 parametara (isto na 96 i 160). Na 96×96 poslednja mapa je 3×3, pa je MaxPool2D(3×3) tada tačno global max pooling (1×1×48 → Dense). Repo nema licencu, skriptu za trening ni uputstvo za citiranje; sadrži sačuvane modele (.h5/.keras/.tflite, i "Q" verzije) za 96/160/224, nepoznato na kom skupu.
+  - Provereno u repou: podrazumevani ulaz 160×160; tačno 11.366 parametara (isto na 96 i 160). Na 96×96 poslednja mapa je 3×3, pa je MaxPool2D(3×3) tada tačno global max pooling (1×1×48 → Dense). Repo nema licencu ni skriptu za trening; sadrži sačuvane modele (.h5/.keras/.tflite, i "Q" verzije) za 96/160/224, trenirane na Plant Pathology (zdrav/bolestan list) – za nas nebitni.
+  - Citirati: M. Grujev, D. Stojanović, A. Milosavljević, M. Ilić, V. Prodanović, "An efficient real-time apple disease classification approach using a novel lightweight neural network on an Arduino edge device", SSRN preprint (nije recenziran), https://ssrn.com/abstract=5430189. Rad: Adam + binary CE, 500 epoha, 10×10-fold CV, PTQ INT8, Arduino Nano 33 BLE Sense (TFLM + CMSIS-NN). Referentne vrednosti EdgeDCNet9Q: 96×96 → 36,2 KB model, 64,3 KB arena, 137,5 ms; 160×160 → 36,2 KB, 162,2 KB, 463,8 ms. Rad navodi 23,3k parametara za EdgeDCNet9, što se NE slaže sa kodom u repou (11.366) – pri poređenju to napomenuti.
 - Učitelj i referentni lagani model: MobileNetV2 (ImageNet težine; 2 faze: zamrznuto telo pa fino podešavanje sa LR ~1e-5, baza pozivana sa training=False).
 
 ## Planirana poboljšanja učenika (svako uvoditi i meriti POJEDINAČNO)
@@ -26,14 +27,19 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 ## Skupovi podataka
 - **Glavni: Visual Wake Words (VWW)** – Chowdhery i dr. 2019, arXiv:1906.05721. Binarna klasifikacija osoba / nema osobe, izveden iz COCO 2014 (oznaka "person" ako okvir osobe zauzima ≥ 0,5 % slike); ~115k trening + ~8k minival slika. Standardna ulazna rezolucija 96×96. Ceo eksperimentalni pipeline radi se na ovom skupu.
   - Nabavka podataka (odlučeno): MLPerf Tiny/Silabs `vw_coco2014_96` se NE koristi – meša sve slike, a njegovih 1000 test slika je deo trening skupa (mlcommons/tiny issue #135). Skup se generiše iz COCO 2014 (notebooks/01_prepare_vww.ipynb) po standardnoj podeli iz rada/pyvww: test = COCO minival (8.059 ID-jeva, lista iz TF Object Detection repoa), train = ostatak train2014+val2014 (maxitrain, ~115k). Oznaka: COCO `area` neke "person" anotacije > 0,5 % površine slike (bez filtriranja iscrowd). Validacija = 10 % maxitrain-a, stratifikovano, seed 42.
-  - Čuvanje: cela slika razvučena na 160×160 (bez sečenja), JPEG q95, TFRecord na Drive-u (`MyDrive/master_rad/data/vww_160/`); 96×96 za učenika pravi se resize-om u pipeline-u, 160×160 ostaje za učitelja i eksperimente sa rezolucijom.
+  - Čuvanje: cela slika razvučena na 160×160 (bez sečenja), JPEG q95, TFRecord na Drive-u (`MyDrive/master_rad/data/vww_160/`) – za učitelja i eksperimente sa rezolucijom (notebook 01).
+  - 96×96 za učenika (odlučeno): pravi se OBAVEZNO direktno iz COCO originala (puno dekodiranje + jedan Lanczos resize, cela slika razvučena). Čuva se kao sirovi uint8 `.npy` po podeli (`x_/y_/id_<split>.npy`, redovi po image_id) u `MyDrive/master_rad/data/vww_96/` (notebook 01b). Iste oznake i podela kao 160 (čita `vww_metadata.csv.gz`). Pri treningu se ceo skup drži u RAM-u; isti test niz ide u PC interpreter i na ESP32-S3.
   - Poređenje: MLPerf Tiny referentni model za VWW (MobileNetV1 α=0,25, 96×96) i objavljeni rezultati (TFLM rad, MCUNet).
 - **Dodatna evaluacija (bez treninga): Wake Vision test skup** (Banbury i dr., wakevision.ai) i njegovi fino podeljeni podskupovi (osvetljenje, udaljenost, starost/pol, prikazane osobe). Preuzima se samo test deo. Cilj: da li destilacija/kompresija više kvare tačnost na teškim slučajevima.
 - **Drugi domen: MedMNIST+** (jedan podskup, npr. DermaMNIST ili BloodMNIST; `pip install medmnist`, zvanične podele) – samo ključne konfiguracije, kao provera uopštavanja zaključaka.
 - Ne koristiti: CIFAR-10, Plant Pathology.
 
 ## Eksperimentalni protokol
-- Fiksna podela train/val/test; 3–5 treninga sa različitim seed-om; prijaviti mean ± std. Bez k-fold CV.
+- Fiksna podela train/val/test. Bez k-fold CV.
+- Seed (odlučeno): prvo se SVE konfiguracije treniraju sa jednim fiksnim seed-om – trening seed = **25** (ne 42; seed 42 ostaje samo za već napravljenu val podelu). Kasnije, ako ostane vremena, ključne konfiguracije se ponavljaju sa još par seed-ova (mean ± std).
+- Redosled konfiguracija određuje korisnik: kad dođe vreme, Claude navede listu preostalih konfiguracija (od prve do poslednje), a korisnik kaže da li se nastavlja na sledeću ili se neka preskače.
+- Early stopping po val loss-u (kod KD-a: CE prema pravim oznakama na validaciji), uz vraćanje najboljih težina.
+- Augmentacije: korisnik ih potvrđuje kad dođe vreme za trening (oprez sa sečenjem – osobe su često vrlo male).
 - Neravnoteža klasa: težine klasa u gubitku; metrike accuracy, precision, recall, F1 (macro-F1 za višeklasne).
 - Menjati jednu promenljivu po eksperimentu (kontrola promenljivih).
 - Tehnike: KD (Hinton, temperatura T, alfa), nestrukturirani i strukturirani pruning, weight clustering, PTQ i QAT u INT8; ispitati uticaj REDOSLEDA i kombinacija.
@@ -47,7 +53,12 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 - Colab je povezan sa Google Drive-om; koren je `MyDrive/master_rad/` (data/, models/, results/).
 - Svaka verzija modela: prvo laptop (Python TFLite interpreter nad test skupom), zatim ESP32-S3. Svaki put prvo brzi test na 50 slika (samo da skripta ne puca – NE beleži se), pa test nad celim skupom.
 - Rezultati celih testova se upisuju u `results.md` (+ mašinski čitljivo u `results/`). Meriti uobičajene metrike i one koje se koriste u benchmark-ovima korišćenih skupova, kao i TinyML metrike (parametri, Flash, RAM/arena, latencija...).
-- Laptop: Windows 10, bez NVIDIA GPU; Python 3.12 i 3.10 instalirani (podrazumevani 3.14 – za TF koristiti 3.12 venv); TF i ESP-IDF još nisu instalirani; Google Drive for desktop nije instaliran.
+- Laptop: Windows 10, bez NVIDIA GPU; Python 3.12 i 3.10 instalirani (podrazumevani 3.14 – za TF koristiti 3.12 venv); TF i ESP-IDF se instaliraju tek kad zatrebaju (TF u venv-u pri prvom testu na laptopu, ESP-IDF u fazi firmvera); sistemski podrazumevani Python se ne menja. Venv držati VAN projekta (`D:\New folder\master_rad\.venv`), jer se folder projekta sinhronizuje sa Drive-om (Google Drive for desktop) i tako ga Colab vidi.
+- Na modulu NEMA kamere: test skup se sa laptopa šalje na ESP32-S3 i tamo se radi inferencija (način prenosa – USB serijska veza ili Wi-Fi – odlučuje se u fazi firmvera). Iste pripremljene ulazne slike (96×96 INT8) idu i u PC interpreter i na modul.
+- Na modulu se meri SVAKI model, uključujući učitelja (MobileNetV2, verovatno uz arenu u PSRAM-u) – radi poređenja.
+- Rezolucija: učenik 96×96 (kao benchmark-ovi VWW / MLPerf Tiny); skup se čuva i u 160×160 (učitelj, eksperiment sa rezolucijom) i u 96×96 iz originala (učenik).
+- Pločica: ESP32-S3-WROOM-1(U)-N16R8 – 16 MB Quad flash, 8 MB **Octal** PSRAM (u sdkconfig: CONFIG_SPIRAM_MODE_OCT; GPIO35–37 zauzeti). Tačna razvojna ploča (USB portovi, LED) – proveriti kad stigne.
+- Energija: korisnik za sada nema merni uređaj; dogovoriće se sa profesorom.
 
 ## Tehničke napomene
 - tensorflow-model-optimization (pruning/clustering/QAT) ne podržava Keras 3 – koristiti tf-keras (TF_USE_LEGACY_KERAS=1) ili proveriti aktuelnu kompatibilnost pre implementacije.
