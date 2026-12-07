@@ -24,6 +24,20 @@ Largest person box as a share of image area, person images only (quantiles 10/25
 
 Build environment: Colab CPU, Python 3.13.18, TF 2.21.0, Pillow 11.3.0; 0 decode errors; ~45 min total.
 
+### VWW 96×96 for the student (notebook 01b, 2026-12-06)
+
+Same images, labels and splits as above, resized once from the COCO originals (full decode, Lanczos, whole
+image squashed) and stored as raw uint8 `.npy` (`MyDrive/master_rad/data/vww_96`).
+
+| Split | x array size | Mean pixel (R, G, B) |
+|-------|-------------:|---------------------:|
+| train | 2867.2 MB | 119.88, 113.93, 103.91 |
+| val   | 318.6 MB | 119.85, 114.06, 103.98 |
+| test  | 222.8 MB | 119.57, 113.86, 104.21 |
+
+Consistency check against the 160×160 set (500 test images, 160→96 vs original→96): mean absolute
+difference 2.32 grey levels (max 4.94 per image), so images and IDs match. 0 decode errors; ~28 min total.
+
 Training environment (probe, notebook 01): TF 2.21.0, Keras 3.13.2, tf_keras 2.21.0,
 tensorflow-model-optimization 0.8.1, ai-edge-litert 2.4.1. PTQ INT8, pruning, clustering, QAT and
 MobileNetV2 (ImageNet, 160) all work with `TF_USE_LEGACY_KERAS=1`.
