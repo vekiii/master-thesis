@@ -63,5 +63,7 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 
 ## Tehničke napomene
 - tensorflow-model-optimization (pruning/clustering/QAT) ne podržava Keras 3 – koristiti tf-keras (TF_USE_LEGACY_KERAS=1) ili proveriti aktuelnu kompatibilnost pre implementacije.
+- Pruning (provereno lokalno, TF 2.21 + tf_keras 2.21 + tfmot 0.8.1): radi. Maska se ažurira samo na svakih `frequency` koraka (podrazumevano 100) – raspored proređivanja podesiti prema broju koraka. tfmot NE proređuje DepthwiseConv2D (ostaje gust); proređuju se Conv2D (i 1×1) i Dense. Kod EdgeDCNet9 to znači da nestrukturirani pruning pogađa samo stem, 1×1 konvolucije i glavu.
+- Laptop venv napravljen: `D:\New folder\master_rad\.venv` (Python 3.12, tensorflow 2.21.0, tf_keras 2.21.0, tensorflow-model-optimization 0.8.1).
 - Podatke pripremiti jednom (resize, podela, keš) i čuvati na Google Drive-u; učitelja istrenirati jednom i sačuvati.
 - Svi rezultati u mašinski čitljivom obliku (CSV/JSON po eksperimentu: konfiguracija, seed, metrike) radi kasnijih tabela i grafika u radu.

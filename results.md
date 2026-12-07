@@ -40,7 +40,10 @@ difference 2.32 grey levels (max 4.94 per image), so images and IDs match. 0 dec
 
 Training environment (probe, notebook 01): TF 2.21.0, Keras 3.13.2, tf_keras 2.21.0,
 tensorflow-model-optimization 0.8.1, ai-edge-litert 2.4.1. PTQ INT8, pruning, clustering, QAT and
-MobileNetV2 (ImageNet, 160) all work with `TF_USE_LEGACY_KERAS=1`.
+MobileNetV2 (ImageNet, 160) all work with `TF_USE_LEGACY_KERAS=1`. Pruning re-checked on the laptop with the
+same versions: 50 % target gives 50 % zeros in Conv2D and Dense kernels (DepthwiseConv2D is not pruned by
+tfmot); the 0 % in the first probe came from the default mask-update frequency (100 steps) being longer than
+the 4-step test run.
 
 ## VWW – test split (COCO minival, 8,059 images)
 
