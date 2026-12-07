@@ -1,0 +1,44 @@
+"""Evaluation metrics for binary VWW (positive class = person = 1)."""
+import numpy as np
+
+
+def softmax(logits):
+    z = logits - logits.max(axis=1, keepdims=True)
+    e = np.exp(z)
+    return e / e.sum(axis=1, keepdims=True)
+
+
+def predict(model, ds):
+    """Returns (labels, logits) for a batched (image, label) dataset with a fixed order."""
+    logits = model.predict(ds.map(lambda x, y: x), verbose=0)
+    labels = np.concatenate([y.numpy() for _, y in ds])
+    return labels, logits
+
+
+def binary_metrics(labels, logits):
+    labels = np.asarray(labels).astype(int)
+    prob = softmax(np.asarray(logits, dtype=np.float64))[:, 1]
+    pred = (prob >= 0.5).astype(int)
+    tp = int(((pred == 1) & (labels == 1)).sum())
+    tn = int(((pred == 0) & (labels == 0)).sum())
+    fp = int(((pred == 1) & (labels == 0)).sum())
+    fn = int(((pred == 0) & (labels == 1)).sum())
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    specificity = tn / (tn + fp) if tn + fp else 0.0
+    out = {
+        'n': int(len(labels)),
+        'accuracy': (tp + tn) / len(labels),
+        'precision': precision,
+        'recall': recall,
+        'f1': 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
+        'specificity': specificity,
+        'balanced_accuracy': (recall + specificity) / 2,
+        'confusion': {'tp': tp, 'fp': fp, 'tn': tn, 'fn': fn},
+    }
+    try:
+        from sklearn.metrics import roc_auc_score
+        out['roc_auc'] = float(roc_auc_score(labels, prob))
+    except Exception:
+        pass
+    return {k: (round(v, 5) if isinstance(v, float) else v) for k, v in out.items()}

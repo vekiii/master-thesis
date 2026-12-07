@@ -13,7 +13,7 @@ deployed on an ESP32-S3 (N16R8) with TensorFlow Lite Micro + ESP-NN.
 ```
 project/
 ├── notebooks/   Google Colab notebooks, numbered in the order they are run
-├── src/         (planned) shared Python code: input pipeline, models, KD, compression
+├── src/         shared Python code (tf_keras): input pipeline, augmentation, models, resumable training, metrics
 ├── scripts/     (planned) laptop-side scripts: TFLite evaluation, export for the MCU, serial runner
 ├── firmware/    (planned) ESP-IDF project for ESP32-S3 (TFLM + ESP-NN)
 ├── results/     (planned) machine-readable results, one JSON/CSV per experiment
@@ -26,8 +26,9 @@ Data and trained models live on Google Drive, not in the repository:
 MyDrive/master_rad/
 ├── data/vww_160/   train/ val/ test/ TFRecord shards (160×160 JPEG), vww_metadata.csv.gz, dataset_summary.json
 ├── data/vww_96/    x_/y_/id_{train,val,test}.npy (96×96 raw uint8), vww_metadata.csv.gz, dataset_summary.json
-├── models/         (later) Keras models and .tflite files
-└── results/        (later) per-experiment JSON written by the notebooks
+├── models/         Keras models and .tflite files (models/teacher/ from notebook 02)
+├── results/        per-experiment JSON, training history CSV and curves written by the notebooks
+└── checkpoints/    resumable training state (can be deleted after a run has finished)
 ```
 
 ## Workflow
@@ -45,7 +46,11 @@ MyDrive/master_rad/
 | 01 | [01_prepare_vww.ipynb](notebooks/01_prepare_vww.ipynb) | CPU | Build VWW from COCO 2014 → 160×160 JPEG TFRecords on Drive |
 | 01b | [01b_prepare_vww_96.ipynb](notebooks/01b_prepare_vww_96.ipynb) | CPU | Same images/splits, resized from the originals to 96×96 → raw uint8 `.npy` on Drive |
 
-To run a notebook: in Colab, *File → Upload notebook* (or open it from Drive), then *Runtime → Run all*.
+| 02 | [02_train_teacher.ipynb](notebooks/02_train_teacher.ipynb) | T4 GPU | Teacher: MobileNetV2 (ImageNet) fine-tuned on VWW 160×160 |
+
+To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
+repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
+Drive when they are run again.
 
 ## Dataset
 
