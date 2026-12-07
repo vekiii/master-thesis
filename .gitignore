@@ -14,12 +14,15 @@ data/
 *.h5
 *.keras
 checkpoints/
+*.npy
+*.tflite
 
-# ESP-IDF
+# ESP-IDF (dependencies.lock is committed: it pins esp-tflite-micro / esp-nn versions)
 firmware/**/build/
+firmware/**/build_ref/
 firmware/**/managed_components/
+firmware/**/sdkconfig
 firmware/**/sdkconfig.old
-firmware/**/dependencies.lock
 
 # Google Drive for desktop temp folders
 .tmp.drivedownload/

@@ -1,0 +1,55 @@
+{
+  "model": "teacher_mobilenetv2_160_seed25_int8",
+  "tflite_bytes": 2719536,
+  "split": "test",
+  "where": "PC",
+  "interpreter": "tf.lite.Interpreter reference kernels",
+  "io": {
+    "input_shape": [
+      1,
+      160,
+      160,
+      3
+    ],
+    "input_dtype": "int8",
+    "input_scale": 1.0,
+    "input_zero_point": -128,
+    "output_shape": [
+      1,
+      2
+    ],
+    "output_dtype": "int8",
+    "output_scale": 0.08403203636407852,
+    "output_zero_point": 2
+  },
+  "ops": [
+    "ADD",
+    "CONV_2D",
+    "DEPTHWISE_CONV_2D",
+    "FULLY_CONNECTED",
+    "MEAN",
+    "MUL"
+  ],
+  "metrics": {
+    "n": 8059,
+    "accuracy": 0.92964,
+    "precision": 0.96173,
+    "recall": 0.88605,
+    "f1": 0.92234,
+    "specificity": 0.96854,
+    "balanced_accuracy": 0.92729,
+    "confusion": {
+      "tp": 3367,
+      "fp": 134,
+      "tn": 4125,
+      "fn": 433
+    },
+    "roc_auc": 0.97612
+  },
+  "pc_ms_per_image": 189.414,
+  "env": {
+    "python": "3.12.10",
+    "tensorflow": "2.21.0",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel"
+  }
+}

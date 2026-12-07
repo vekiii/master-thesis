@@ -13,12 +13,22 @@ deployed on an ESP32-S3 (N16R8) with TensorFlow Lite Micro + ESP-NN.
 ```
 project/
 ├── notebooks/   Google Colab notebooks, numbered in the order they are run
-├── src/         shared Python code (tf_keras): input pipeline, augmentation, models, resumable training, metrics
-├── scripts/     (planned) laptop-side scripts: TFLite evaluation, export for the MCU, serial runner
-├── firmware/    (planned) ESP-IDF project for ESP32-S3 (TFLM + ESP-NN)
-├── results/     (planned) machine-readable results, one JSON/CSV per experiment
+├── src/         shared Python code (tf_keras): input pipeline, augmentation, models, resumable training, metrics,
+│                INT8 TFLite conversion/evaluation
+├── scripts/     laptop-side scripts: evaluation cache, INT8 conversion, PC interpreter evaluation, MCU runner
+├── firmware/    ESP-IDF project for the ESP32-S3: TFLM + ESP-NN benchmark firmware (see firmware/README.md)
+├── results/     machine-readable results, JSON/CSV per experiment
 └── results.md   human-readable results log (full test-set runs only)
 ```
+
+### Laptop scripts (project venv, run from the project root)
+
+| Script | Purpose |
+|--------|---------|
+| `scripts/prepare_eval_data.py 160 [96]` | once: local cache (`../cache/`) with the test split as uint8 arrays sorted by image_id and the 500-image calibration set |
+| `scripts/convert_int8.py <model.keras>` | PTQ to a fully INT8 `.tflite` (int8 input/output) next to the Keras model |
+| `scripts/eval_tflite.py <model.tflite> [--limit 50]` | Python TFLite interpreter on the test split → `results/<model>_pc.json` + per-image outputs |
+| `scripts/mcu_run.py <model.tflite> [--limit 50]` | same test images on the ESP32-S3 → `results/<model>_mcu_<espnn\|ref>.json`, latency, RAM, output match with the PC |
 
 Data and trained models live on Google Drive, not in the repository:
 
@@ -35,7 +45,8 @@ MyDrive/master_rad/
 
 1. Training, distillation and compression run in Colab notebooks (free T4 GPU, Drive mounted).
 2. Every model version is evaluated first on the laptop (INT8 `.tflite` in the Python TFLite
-   interpreter, test split), then the same file runs on the ESP32-S3.
+   interpreter, test split), then the same file runs on the ESP32-S3. The board gets exactly the int8
+   input tensors the PC interpreter gets, and its outputs are compared image by image.
 3. Each evaluation starts with a 50-image smoke test (not recorded), then the full test split.
    Full runs are logged in [results.md](results.md).
 

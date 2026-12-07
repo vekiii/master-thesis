@@ -5,7 +5,7 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 - Hardver: Waveshare/Geekworm ESP32-S3 N16R8 (2× Xtensa LX7 @ 240 MHz, 512 KB SRAM, 8 MB PSRAM, 16 MB Flash).
 - Inferencija na uređaju: TensorFlow Lite Micro (esp-tflite-micro) + ESP-NN optimizovani kerneli, ESP-IDF, C/C++.
 - Trening: TensorFlow/Keras na Google Colab-u (T4 GPU, ograničene sesije). Odluka: ostajemo na Kerasu (ne PyTorch), a na uređaju na TFLM (običan TFLite/LiteRT traži OS i ne radi na ESP32-S3).
-- Redosled provere modela: najpre .tflite (INT8) u Python TFLite interpreteru na računaru (tačnost), zatim isti fajl na ESP32-S3 (latencija, RAM). Pločicu još nemam (uzimam je od profesora).
+- Redosled provere modela: najpre .tflite (INT8) u Python TFLite interpreteru na računaru (tačnost), zatim isti fajl na ESP32-S3 (latencija, RAM). Pločica je preuzeta od profesora 2026-12-07.
 - Tekst rada je na srpskom (ćirilica) i NIJE deo ovog repozitorijuma; kod, komentari i README na engleskom.
 - Tačan naslov/zadatak teme (prvi predlog): "Application of Knowledge Distillation and Deep Model Compression Techniques for Visual Classification on Embedded Edge Systems". Zadatak traži i energetsku efikasnost. Teorijski deo korisnik radi sam; sa Claude-om se radi samo praktični deo.
 - **Git: Claude NIKADA ne radi commit ni push – to radi isključivo korisnik.**
@@ -60,7 +60,14 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 - Rezultati celih testova se upisuju u `results.md` (+ mašinski čitljivo u `results/`). Meriti uobičajene metrike i one koje se koriste u benchmark-ovima korišćenih skupova, kao i TinyML metrike (parametri, Flash, RAM/arena, latencija...).
 - Laptop: Windows 10, bez NVIDIA GPU; Python 3.12 i 3.10 instalirani (podrazumevani 3.14 – za TF koristiti 3.12 venv); TF i ESP-IDF se instaliraju tek kad zatrebaju (TF u venv-u pri prvom testu na laptopu, ESP-IDF u fazi firmvera); sistemski podrazumevani Python se ne menja. Venv držati VAN projekta (`D:\New folder\master_rad\.venv`).
 - Kod ide preko GitHub-a (https://github.com/vekiii/master-thesis, grana `main`): folder projekta se NE sinhronizuje sa Google Drive-om (sukob sa `.git`). Repo je JAVAN (kloniranje bez tokena). Korisnik notebook-ove u Colab ubacuje sa lokalnog diska (File → Upload notebook); ako notebook-u treba kod iz `src/`, prva ćelija radi `git clone` javnog repoa – tada korisnik mora da pushuje pre pokretanja (notebook to treba da napomene). Drive (Google Drive for desktop, strimovanje My Drive kao G:) služi samo za podatke, modele i rezultate (`MyDrive/master_rad/`).
-- Na modulu NEMA kamere: test skup se sa laptopa šalje na ESP32-S3 i tamo se radi inferencija (način prenosa – USB serijska veza ili Wi-Fi – odlučuje se u fazi firmvera). Iste pripremljene ulazne slike (96×96 INT8) idu i u PC interpreter i na modul.
+- Na modulu NEMA kamere: test skup se sa laptopa šalje na ESP32-S3 i tamo se radi inferencija. Iste pripremljene ulazne slike (INT8 ulazni tenzor) idu i u PC interpreter i na modul.
+- Firmver i merenje (napravljeno 2026-12-07, `firmware/`, `scripts/mcu_run.py`):
+  - Prenos: USB-UART (port "COM", CH343, COM3) na 2.000.000 baud; tekstualne komande + binarna slika + CRC-32. Oko 1 s po slici za učitelja (160×160).
+  - Model NIJE ugrađen u firmver: upisuje se u flash particiju `model` (0x400000, do 12 MB) sa 64-bajtnim zaglavljem i mapira iz flash-a; jedan firmver za sve modele. Runner upisuje model samo ako se CRC razlikuje.
+  - Arena: interna SRAM ako model stane (max ~260 KB), inače PSRAM (`--arena` za forsiranje). Latencija = esp_timer oko `Invoke()`; BENCH = 1 zagrevanje + N uzastopnih.
+  - Dva build-a: `build/` (ESP-NN) i `build_ref/` (TFLM referentni kerneli, `CONFIG_ESP_TFLITE_MICRO_USE_ESP_NN=n`). Komponente: esp-tflite-micro 1.4.4, esp-nn 1.6.0 (`dependencies.lock` se commit-uje). esp-nn ima i opciju rada na 2 jezgra (nije uključena).
+  - Izlazi modula se porede slika po slika sa PC interpreterom. PC evaluacija koristi TFLite **referentne** kernele (najbliži TFLM-u; na ovom laptopu i brži od optimizovanih).
+  - Lokalni keš za evaluaciju: `D:\New folder\master_rad\cache\vww_<size>\` (test niz po image_id + 500 kalibracionih slika = prvih 500 iz train shard-a 000, isti ID-jevi za 96 i 160).
 - Na modulu se meri SVAKI model, uključujući učitelja (MobileNetV2, verovatno uz arenu u PSRAM-u) – radi poređenja.
 - Rezolucija: učenik 96×96 (kao benchmark-ovi VWW / MLPerf Tiny), učitelj 160×160 (odlučeno); skup se čuva i u 160×160 (učitelj, eksperiment sa rezolucijom) i u 96×96 iz originala (učenik).
 - Pločica: ESP32-S3-WROOM-1(U)-N16R8 – 16 MB Quad flash, 8 MB **Octal** PSRAM (u sdkconfig: CONFIG_SPIRAM_MODE_OCT; GPIO35–37 zauzeti).
@@ -68,12 +75,17 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
   - Provereno esptool-om: ESP32-S3 (QFN56) rev v0.2, 40 MHz kristal, MAC c4:9e:7e:14:9f:98, flash 16 MB (proizvođač 0x68 = Boya, QIO 80 MHz), octal PSRAM 8 MB (AP, 64 Mbit, 80 MHz).
   - Na njoj je bio profesorov ESP-IDF v5.5.6 projekat `camera_test`, koji je koristio 2.000.000 baud preko CH343 (korisno za brz prenos test skupa). Pun 16 MB backup je u `D:\New folder\master_rad\esp32_backup\camera_test_full_flash_16MB.bin` (vraćanje: `esptool write-flash 0 <fajl>`). Flash je zatim obrisan.
   - esptool 5.7 i pyserial su instalirani u laptop venv.
+- ESP-IDF v5.5.6 instaliran (2026-12-07, offline instaler) u `D:\Espressif`. Izabrano: samo target ESP32-S3, WinUSB JTAG drajver, bez WCH drajvera (CH343 već radi), Defender izuzeci. Python 3.11 u `D:\Espressif\python_env\idf5.5_py3.11_env`.
+  - Aktivacija iz Claude-ovog PowerShell-a (kao prečica "ESP-IDF 5.5 PowerShell"): `. "D:\Espressif\Initialize-Idf.ps1" -IdfId esp-idf-196c8e044634f2ee4a638cc04a937dc1` (`export.ps1` direktno NE radi).
+  - Provereno: hello_world se gradi, flešuje na COM3 i radi. Build radi i iz putanje projekta sa razmakom (`D:\New folder\...`) – subst nije potreban.
 - Energija: korisnik za sada nema merni uređaj; dogovoriće se sa profesorom.
 
 ## Tehničke napomene
 - tensorflow-model-optimization (pruning/clustering/QAT) ne podržava Keras 3 – koristiti tf-keras (TF_USE_LEGACY_KERAS=1) ili proveriti aktuelnu kompatibilnost pre implementacije.
 - Pruning (provereno lokalno, TF 2.21 + tf_keras 2.21 + tfmot 0.8.1): radi. Maska se ažurira samo na svakih `frequency` koraka (podrazumevano 100) – raspored proređivanja podesiti prema broju koraka. tfmot NE proređuje DepthwiseConv2D (ostaje gust); proređuju se Conv2D (i 1×1) i Dense. Kod EdgeDCNet9 to znači da nestrukturirani pruning pogađa samo stem, 1×1 konvolucije i glavu.
 - Determinizam + fino podešavanje sa zamrznutim BN (training=False) na GPU: TF nema deterministički kernel za FusedBatchNormGradV3 u inference režimu → pre faze fine-tuninga pozvati `models.unfuse_batchnorm(model)` (ista funkcija, nefuzionisani kernel; provereno: izlazi identični, BN statistike ostaju zamrznute).
+- tf_keras 2.21 na Windows-u ne učitava `.keras`/`.weights.h5` sa ugnježdenim modelom (putanje u h5 spaja sa `\`). Na laptopu učitavati preko `src.models.load_model()` (ispravlja putanje; na Colab-u nema efekta).
+- PTQ učitelja daje ulaz tačno `pixel − 128` (scale 1, zero point −128), pa je ulaz modula prosto uint8 slika pomerena za 128.
 - Laptop venv napravljen: `D:\New folder\master_rad\.venv` (Python 3.12, tensorflow 2.21.0, tf_keras 2.21.0, tensorflow-model-optimization 0.8.1).
 - Podatke pripremiti jednom (resize, podela, keš) i čuvati na Google Drive-u; učitelja istrenirati jednom i sačuvati.
 - Svi rezultati u mašinski čitljivom obliku (CSV/JSON po eksperimentu: konfiguracija, seed, metrike) radi kasnijih tabela i grafika u radu.

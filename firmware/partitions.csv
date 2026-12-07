@@ -1,0 +1,6 @@
+# Name,   Type, SubType, Offset,   Size
+nvs,      data, nvs,     0x9000,   0x6000
+phy_init, data, phy,     0xf000,   0x1000
+factory,  app,  factory, 0x10000,  0x3F0000
+# .tflite models are written here by scripts/mcu_run.py (64-byte header + model), up to 12 MB
+model,    data, 0x40,    0x400000, 0xC00000

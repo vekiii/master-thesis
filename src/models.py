@@ -1,5 +1,31 @@
 """Model definitions. Every model takes raw pixels (float32 in [0, 255]) and outputs 2 logits (no softmax)."""
+import os
+
 import tf_keras as keras
+
+
+def _fix_windows_h5_paths():
+    """tf_keras (2.21) builds the paths inside .keras / .weights.h5 files with tf.io.gfile.join, which uses '\\' on
+    Windows, so nested layers are not found when loading there (and would be saved under wrong names). Normalize
+    the separators of the H5 weight store. No effect on Linux (Colab)."""
+    if os.name != 'nt':
+        return
+    from tf_keras.src.saving import saving_lib
+    store = saving_lib.H5IOStore
+    if getattr(store, '_slash_fix', False):
+        return
+    for name in ('get', 'make'):
+        orig = getattr(store, name)
+        setattr(store, name, (lambda f: lambda self, path: f(self, path.replace('\\', '/')))(orig))
+    store._slash_fix = True
+
+
+_fix_windows_h5_paths()
+
+
+def load_model(path):
+    """keras.models.load_model that also works on Windows (see _fix_windows_h5_paths)."""
+    return keras.models.load_model(path)
 
 
 def build_teacher(input_size=160, alpha=1.0, dropout=0.2, weights='imagenet'):

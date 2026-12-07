@@ -45,6 +45,39 @@ same versions: 50 % target gives 50 % zeros in Conv2D and Dense kernels (Depthwi
 tfmot); the 0 % in the first probe came from the default mask-update frequency (100 steps) being longer than
 the 4-step test run.
 
+## Training runs
+
+### Teacher: MobileNetV2 α=1.0, 160×160 (notebook 02, 2026-12-07)
+
+ImageNet weights; head GAP → Dropout(0.2) → Dense(2) logits; 2,260,546 parameters. Seed 25, batch 128, Adam,
+softmax CE, no class weights, fixed augmentation, mixed precision, deterministic ops (BatchNorm switched to the
+non-fused kernel for phase 2). Early stopping on val loss, patience 5, min_delta 1e-3.
+Colab T4, TF 2.21.0, tf_keras 2.21.0, Python 3.13.16; git `2406567`. Session 62 min (phase 1 loaded from checkpoint).
+
+| Phase | LR | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch |
+|-------|---:|-----------:|-----------:|--------------:|---------------:|----------:|
+| 1 – frozen backbone | 1e-3 | 9 | 4 | 0.2777 | 0.8905 | 69 |
+| 2 – full fine-tuning | 1e-5 | 16 | 11 | 0.1789 | 0.9320 | 209 |
+
+After phase 2 epoch 11 the training loss keeps falling while the val loss stays flat (onset of overfitting).
+Files: `results/teacher_mobilenetv2_160_seed25{.json,_history.csv,_curves.png}`; model on Drive in
+`models/teacher/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
-_No results yet._
+Accuracy is the primary VWW metric; person = positive class. "Keras float32" = the trained Keras model evaluated
+in the training notebook (not a deployable file).
+
+| Model | Format | Where | Accuracy | Precision | Recall | F1 | Specificity | ROC AUC | TP / FP / TN / FN |
+|-------|--------|-------|---------:|----------:|-------:|---:|------------:|--------:|-------------------|
+| Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
+
+Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
+The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
+
+INT8 PTQ: 500 calibration images (first 500 of train shard 000, random by construction), full-integer with int8
+input/output (input quantization scale 1, zero point −128, i.e. pixel − 128). `.tflite` size 2,719,536 B
+(2,655.8 KiB). PTQ costs 0.42 pp accuracy (0.9339 → 0.9296); the model becomes more conservative (recall
+0.903 → 0.886, specificity 0.962 → 0.969). PC: `tf.lite.Interpreter` with reference kernels, TF 2.21.0,
+Python 3.12.10, Intel i5-1235U (189 ms/image, not a target metric).

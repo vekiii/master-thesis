@@ -1,0 +1,2 @@
+# Reference build: TFLM portable reference kernels instead of ESP-NN (applied on top of sdkconfig.defaults)
+CONFIG_ESP_TFLITE_MICRO_USE_ESP_NN=n

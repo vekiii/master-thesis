@@ -1,0 +1,334 @@
+﻿// vww_bench: runs an INT8 .tflite model with TensorFlow Lite Micro on the ESP32-S3 and measures it.
+//
+// The model is not compiled into the firmware: it lives in the "model" flash partition (written by the laptop
+// with esptool, see scripts/mcu_run.py) behind a 64-byte header, and is memory-mapped from flash. So one firmware
+// build serves every model. Two builds exist: ESP-NN kernels on (default) and off (TFLM reference kernels).
+//
+// Protocol on UART0 (USB-UART bridge, CONFIG_ESP_CONSOLE_UART_BAUDRATE). Commands are text lines; replies are
+// lines starting with '@' (anything else on the line, e.g. boot or TFLM log text, is to be ignored by the host).
+//   PING                     -> @PONG
+//   INFO                     -> @INFO {json}
+//   INIT auto|internal|psram -> rebuilds the interpreter with the arena in that memory -> @INFO {json} | @ERR ...
+//   RUN <nbytes> <crc32>     followed by <nbytes> raw input-tensor bytes (int8 image)
+//                            -> @OUT <invoke_us> <out0> <out1> ...  | @ERR ...
+//   BENCH <n>                -> one warm-up Invoke, then n timed Invokes on the current input tensor
+//                            -> @BENCH <n> <mean_us> <min_us> <max_us> <std_us>
+//   RESET                    -> restarts the chip
+// After boot: @READY {json} (same content as INFO).
+#include <cinttypes>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <new>
+
+#include "driver/uart.h"
+#include "esp_heap_caps.h"
+#include "esp_idf_version.h"
+#include "esp_log.h"
+#include "esp_partition.h"
+#include "esp_rom_crc.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
+#include "tensorflow/lite/micro/micro_interpreter.h"
+#include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+#include "tensorflow/lite/micro/schema/schema_generated.h"
+
+namespace {
+
+constexpr const char* kFirmware = "vww_bench 1";
+constexpr uart_port_t kUart = UART_NUM_0;
+constexpr uint32_t kMagic = 0x4D575756;            // "VWWM" (little-endian)
+constexpr size_t kInternalReserve = 24 * 1024;     // internal RAM left free when the arena goes there
+constexpr size_t kPsramArenaMax = 7 * 1024 * 1024;
+
+#ifdef CONFIG_ESP_TFLITE_MICRO_USE_ESP_NN
+constexpr bool kEspNn = true;
+#else
+constexpr bool kEspNn = false;
+#endif
+
+struct ModelHeader {      // written by scripts/mcu_run.py; the .tflite follows at offset 64 (16-byte aligned)
+  uint32_t magic;
+  uint32_t version;
+  uint32_t size;          // .tflite size in bytes
+  uint32_t crc32;         // zlib CRC-32 of the .tflite
+  char name[48];
+};
+static_assert(sizeof(ModelHeader) == 64, "header must be 64 bytes");
+
+ModelHeader g_hdr = {};
+const uint8_t* g_model_data = nullptr;
+bool g_model_crc_ok = false;
+char g_model_err[64] = "";
+
+using Resolver = tflite::MicroMutableOpResolver<28>;
+alignas(Resolver) uint8_t g_resolver_mem[sizeof(Resolver)];
+Resolver* g_resolver = nullptr;
+alignas(tflite::MicroInterpreter) uint8_t g_interp_mem[sizeof(tflite::MicroInterpreter)];
+tflite::MicroInterpreter* g_interp = nullptr;
+uint8_t* g_arena = nullptr;
+size_t g_arena_size = 0;
+const char* g_arena_loc = "none";
+
+char g_buf[1024];
+
+void reply(const char* fmt, ...) {
+  va_list ap;
+  va_start(ap, fmt);
+  int n = vsnprintf(g_buf, sizeof(g_buf) - 1, fmt, ap);
+  va_end(ap);
+  if (n < 0) return;
+  if (n > static_cast<int>(sizeof(g_buf)) - 2) n = sizeof(g_buf) - 2;
+  g_buf[n++] = '\n';
+  uart_write_bytes(kUart, g_buf, n);
+  uart_wait_tx_done(kUart, pdMS_TO_TICKS(1000));
+}
+
+void register_ops(Resolver& r) {
+  // Every builtin operator our models may use (conv nets with pooling/GAP heads, residual adds, activations).
+  r.AddConv2D();
+  r.AddDepthwiseConv2D();
+  r.AddFullyConnected();
+  r.AddAdd();
+  r.AddMul();
+  r.AddSub();
+  r.AddMean();
+  r.AddMaxPool2D();
+  r.AddAveragePool2D();
+  r.AddPad();
+  r.AddPadV2();
+  r.AddReshape();
+  r.AddSqueeze();
+  r.AddRelu();
+  r.AddRelu6();
+  r.AddLogistic();
+  r.AddSoftmax();
+  r.AddHardSwish();
+  r.AddConcatenation();
+  r.AddQuantize();
+  r.AddDequantize();
+  r.AddStridedSlice();
+  r.AddShape();
+  r.AddPack();
+  r.AddMaximum();
+  r.AddMinimum();
+  r.AddReduceMax();
+  r.AddLeakyRelu();
+}
+
+void load_model() {
+  const esp_partition_t* part =
+      esp_partition_find_first(ESP_PARTITION_TYPE_DATA, static_cast<esp_partition_subtype_t>(0x40), "model");
+  if (!part) { snprintf(g_model_err, sizeof(g_model_err), "no model partition"); return; }
+  if (esp_partition_read(part, 0, &g_hdr, sizeof(g_hdr)) != ESP_OK) {
+    snprintf(g_model_err, sizeof(g_model_err), "partition read failed"); return;
+  }
+  g_hdr.name[sizeof(g_hdr.name) - 1] = 0;
+  if (g_hdr.magic != kMagic) { snprintf(g_model_err, sizeof(g_model_err), "no model written"); return; }
+  if (g_hdr.size == 0 || g_hdr.size > part->size - sizeof(ModelHeader)) {
+    snprintf(g_model_err, sizeof(g_model_err), "bad model size"); return;
+  }
+  const void* base = nullptr;
+  esp_partition_mmap_handle_t handle;
+  if (esp_partition_mmap(part, 0, sizeof(ModelHeader) + g_hdr.size, ESP_PARTITION_MMAP_DATA, &base, &handle) !=
+      ESP_OK) {
+    snprintf(g_model_err, sizeof(g_model_err), "mmap failed"); return;
+  }
+  g_model_data = static_cast<const uint8_t*>(base) + sizeof(ModelHeader);
+  g_model_crc_ok = esp_rom_crc32_le(0, g_model_data, g_hdr.size) == g_hdr.crc32;
+  if (!g_model_crc_ok) snprintf(g_model_err, sizeof(g_model_err), "model crc mismatch");
+}
+
+void free_interpreter() {
+  if (g_interp) { g_interp->~MicroInterpreter(); g_interp = nullptr; }
+  if (g_arena) { heap_caps_free(g_arena); g_arena = nullptr; }
+  g_arena_size = 0;
+  g_arena_loc = "none";
+}
+
+bool try_arena(uint32_t caps, size_t size, const char* loc) {
+  g_arena = static_cast<uint8_t*>(heap_caps_aligned_alloc(16, size, caps));
+  if (!g_arena) return false;
+  g_arena_size = size;
+  g_interp = new (g_interp_mem) tflite::MicroInterpreter(tflite::GetModel(g_model_data), *g_resolver, g_arena, size);
+  if (g_interp->AllocateTensors() == kTfLiteOk) { g_arena_loc = loc; return true; }
+  free_interpreter();
+  return false;
+}
+
+// mode: "auto" (internal RAM if the model fits, otherwise PSRAM), "internal" or "psram".
+const char* init_interpreter(const char* mode) {
+  free_interpreter();
+  if (!g_model_data || !g_model_crc_ok) return g_model_err[0] ? g_model_err : "no model";
+  if (tflite::GetModel(g_model_data)->version() != TFLITE_SCHEMA_VERSION) return "schema version mismatch";
+  bool want_int = strcmp(mode, "psram") != 0, want_ps = strcmp(mode, "internal") != 0;
+  if (want_int) {
+    size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (largest > kInternalReserve + 1024 && try_arena(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT,
+                                                       largest - kInternalReserve, "internal"))
+      return nullptr;
+  }
+  if (want_ps) {
+    size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM);
+    size_t size = largest > kPsramArenaMax ? kPsramArenaMax : largest;
+    if (size > 1024 && try_arena(MALLOC_CAP_SPIRAM, size, "psram")) return nullptr;
+  }
+  return "AllocateTensors failed (arena too small or unsupported op)";
+}
+
+const char* type_name(TfLiteType t) {
+  switch (t) {
+    case kTfLiteInt8: return "int8";
+    case kTfLiteUInt8: return "uint8";
+    case kTfLiteFloat32: return "float32";
+    case kTfLiteInt16: return "int16";
+    case kTfLiteInt32: return "int32";
+    default: return "other";
+  }
+}
+
+int tensor_json(char* p, size_t cap, const TfLiteTensor* t) {
+  int n = snprintf(p, cap, "{\"shape\":[");
+  for (int i = 0; i < t->dims->size; i++) n += snprintf(p + n, cap - n, "%s%d", i ? "," : "", t->dims->data[i]);
+  n += snprintf(p + n, cap - n, "],\"type\":\"%s\",\"bytes\":%u,\"scale\":%.9g,\"zero_point\":%d}",
+                type_name(t->type), static_cast<unsigned>(t->bytes), static_cast<double>(t->params.scale),
+                static_cast<int>(t->params.zero_point));
+  return n;
+}
+
+void send_info(const char* tag) {
+  static char js[900];
+  size_t cap = sizeof(js);
+  int n = snprintf(js, cap,
+                   "{\"firmware\":\"%s\",\"idf\":\"%s\",\"esp_nn\":%s,\"cpu_mhz\":%d,\"model\":\"%s\","
+                   "\"model_bytes\":%u,\"model_crc32\":%" PRIu32 ",\"model_ok\":%s,\"model_error\":\"%s\","
+                   "\"arena_loc\":\"%s\",\"arena_size\":%u,\"arena_used_bytes\":%u,",
+                   kFirmware, esp_get_idf_version(), kEspNn ? "true" : "false", CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+                   g_hdr.magic == kMagic ? g_hdr.name : "", static_cast<unsigned>(g_hdr.size), g_hdr.crc32,
+                   g_model_crc_ok ? "true" : "false", g_model_err, g_arena_loc,
+                   static_cast<unsigned>(g_arena_size),
+                   static_cast<unsigned>(g_interp ? g_interp->arena_used_bytes() : 0));
+  if (g_interp) {
+    n += snprintf(js + n, cap - n, "\"input\":");
+    n += tensor_json(js + n, cap - n, g_interp->input(0));
+    n += snprintf(js + n, cap - n, ",\"output\":");
+    n += tensor_json(js + n, cap - n, g_interp->output(0));
+    n += snprintf(js + n, cap - n, ",");
+  }
+  snprintf(js + n, cap - n,
+           "\"heap_internal_free\":%u,\"heap_internal_largest\":%u,\"heap_psram_free\":%u}",
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+  reply("@%s %s", tag, js);
+}
+
+int read_line(char* buf, int cap) {
+  int n = 0;
+  for (;;) {
+    uint8_t c;
+    if (uart_read_bytes(kUart, &c, 1, portMAX_DELAY) != 1) continue;
+    if (c == '\n') break;
+    if (c == '\r') continue;
+    if (n < cap - 1) buf[n++] = static_cast<char>(c);
+  }
+  buf[n] = 0;
+  return n;
+}
+
+// Reads exactly len bytes into dst (dst == nullptr: discard). Returns false on a 5 s gap.
+bool read_exact(uint8_t* dst, size_t len) {
+  static uint8_t sink[256];
+  size_t got = 0;
+  while (got < len) {
+    size_t want = len - got;
+    uint8_t* p = dst ? dst + got : sink;
+    if (!dst && want > sizeof(sink)) want = sizeof(sink);
+    int r = uart_read_bytes(kUart, p, want, pdMS_TO_TICKS(5000));
+    if (r <= 0) return false;
+    got += r;
+  }
+  return true;
+}
+
+void cmd_run(const char* line) {
+  unsigned len = 0;
+  uint32_t crc = 0;
+  if (sscanf(line, "RUN %u %" SCNu32, &len, &crc) != 2) { reply("@ERR bad RUN syntax"); return; }
+  if (!g_interp) { read_exact(nullptr, len); reply("@ERR no interpreter"); return; }
+  TfLiteTensor* in = g_interp->input(0);
+  if (len != in->bytes) { read_exact(nullptr, len); reply("@ERR input needs %u bytes", (unsigned)in->bytes); return; }
+  if (!read_exact(in->data.uint8, len)) { reply("@ERR input timeout"); return; }
+  if (esp_rom_crc32_le(0, in->data.uint8, len) != crc) { reply("@ERR input crc"); return; }
+  int64_t t0 = esp_timer_get_time();
+  TfLiteStatus st = g_interp->Invoke();
+  int64_t dt = esp_timer_get_time() - t0;
+  if (st != kTfLiteOk) { reply("@ERR invoke failed"); return; }
+  const TfLiteTensor* out = g_interp->output(0);
+  int n = snprintf(g_buf, sizeof(g_buf), "@OUT %" PRId64, dt);
+  size_t count = out->type == kTfLiteInt8 ? out->bytes : 0;
+  for (size_t i = 0; i < count && n < 900; i++) n += snprintf(g_buf + n, sizeof(g_buf) - n, " %d", out->data.int8[i]);
+  g_buf[n++] = '\n';
+  uart_write_bytes(kUart, g_buf, n);
+}
+
+void cmd_bench(const char* line) {
+  int n = 0;
+  if (sscanf(line, "BENCH %d", &n) != 1 || n < 1) { reply("@ERR bad BENCH syntax"); return; }
+  if (!g_interp) { reply("@ERR no interpreter"); return; }
+  if (g_interp->Invoke() != kTfLiteOk) { reply("@ERR invoke failed"); return; }   // warm-up (caches, scratch)
+  double sum = 0, sum2 = 0;
+  int64_t mn = INT64_MAX, mx = 0;
+  for (int i = 0; i < n; i++) {
+    int64_t t0 = esp_timer_get_time();
+    g_interp->Invoke();
+    int64_t dt = esp_timer_get_time() - t0;
+    sum += dt;
+    sum2 += static_cast<double>(dt) * dt;
+    if (dt < mn) mn = dt;
+    if (dt > mx) mx = dt;
+  }
+  double mean = sum / n, var = sum2 / n - mean * mean;
+  reply("@BENCH %d %.1f %" PRId64 " %" PRId64 " %.1f", n, mean, mn, mx, var > 0 ? std::sqrt(var) : 0.0);
+}
+
+}  // namespace
+
+extern "C" void app_main(void) {
+  esp_log_level_set("*", ESP_LOG_WARN);
+  uart_driver_install(kUart, 16 * 1024, 0, 0, nullptr, 0);
+  uart_set_baudrate(kUart, CONFIG_ESP_CONSOLE_UART_BAUDRATE);
+
+  g_resolver = new (g_resolver_mem) Resolver();
+  register_ops(*g_resolver);
+  load_model();
+  const char* err = init_interpreter("auto");
+  if (err && !g_model_err[0]) snprintf(g_model_err, sizeof(g_model_err), "%s", err);
+  send_info("READY");
+
+  static char line[128];
+  for (;;) {
+    read_line(line, sizeof(line));
+    if (!strcmp(line, "PING")) {
+      reply("@PONG");
+    } else if (!strcmp(line, "INFO")) {
+      send_info("INFO");
+    } else if (!strncmp(line, "INIT ", 5)) {
+      const char* e = init_interpreter(line + 5);
+      if (e) reply("@ERR %s", e); else send_info("INFO");
+    } else if (!strncmp(line, "RUN ", 4)) {
+      cmd_run(line);
+    } else if (!strncmp(line, "BENCH ", 6)) {
+      cmd_bench(line);
+    } else if (!strcmp(line, "RESET")) {
+      reply("@BYE");
+      esp_restart();
+    } else if (line[0]) {
+      reply("@ERR unknown command");
+    }
+  }
+}
