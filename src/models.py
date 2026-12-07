@@ -19,3 +19,19 @@ def build_teacher(input_size=160, alpha=1.0, dropout=0.2, weights='imagenet'):
     x = keras.layers.Dropout(dropout, name='dropout')(x)
     out = keras.layers.Dense(2, dtype='float32', name='logits')(x)
     return keras.Model(inp, out, name=f'teacher_mobilenetv2_{alpha:g}_{input_size}'), backbone
+
+
+def unfuse_batchnorm(model):
+    """Switches every BatchNormalization layer in `model` (recursively) to the non-fused implementation.
+
+    Needed to fine-tune frozen-statistics BatchNorm (called with training=False) on the GPU with op determinism
+    enabled: TF has no deterministic GPU kernel for the fused batch-norm gradient in inference mode
+    (FusedBatchNormGradV3), while the non-fused version is plain element-wise math. The computed function is the
+    same; only the kernel differs. Returns the number of layers changed.
+    """
+    n = 0
+    for layer in model.submodules:
+        if isinstance(layer, keras.layers.BatchNormalization) and layer.fused:
+            layer.fused = False
+            n += 1
+    return n

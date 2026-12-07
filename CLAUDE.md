@@ -55,6 +55,7 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 - Metodologija nije konačna – menja se dogovorom tokom rada.
 - Colab notebook-ovi su u `notebooks/`, numerisani redom pokretanja. Posle generisanja svakog notebook-a koji se pokreće na Colab-u, Claude to javlja u razgovoru; korisnik pokreće i pastuje output u razgovor.
 - Colab je povezan sa Google Drive-om; koren je `MyDrive/master_rad/` (data/, models/, results/).
+- Colab notebook (sa izlazima) se automatski čuva u `G:\My Drive\Colab Notebooks\` – Claude može sam da pročita izlaze i greške odatle, ne mora da se kopiraju u razgovor.
 - Svaka verzija modela: prvo laptop (Python TFLite interpreter nad test skupom), zatim ESP32-S3. Svaki put prvo brzi test na 50 slika (samo da skripta ne puca – NE beleži se), pa test nad celim skupom.
 - Rezultati celih testova se upisuju u `results.md` (+ mašinski čitljivo u `results/`). Meriti uobičajene metrike i one koje se koriste u benchmark-ovima korišćenih skupova, kao i TinyML metrike (parametri, Flash, RAM/arena, latencija...).
 - Laptop: Windows 10, bez NVIDIA GPU; Python 3.12 i 3.10 instalirani (podrazumevani 3.14 – za TF koristiti 3.12 venv); TF i ESP-IDF se instaliraju tek kad zatrebaju (TF u venv-u pri prvom testu na laptopu, ESP-IDF u fazi firmvera); sistemski podrazumevani Python se ne menja. Venv držati VAN projekta (`D:\New folder\master_rad\.venv`).
@@ -62,12 +63,17 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
 - Na modulu NEMA kamere: test skup se sa laptopa šalje na ESP32-S3 i tamo se radi inferencija (način prenosa – USB serijska veza ili Wi-Fi – odlučuje se u fazi firmvera). Iste pripremljene ulazne slike (96×96 INT8) idu i u PC interpreter i na modul.
 - Na modulu se meri SVAKI model, uključujući učitelja (MobileNetV2, verovatno uz arenu u PSRAM-u) – radi poređenja.
 - Rezolucija: učenik 96×96 (kao benchmark-ovi VWW / MLPerf Tiny), učitelj 160×160 (odlučeno); skup se čuva i u 160×160 (učitelj, eksperiment sa rezolucijom) i u 96×96 iz originala (učenik).
-- Pločica: ESP32-S3-WROOM-1(U)-N16R8 – 16 MB Quad flash, 8 MB **Octal** PSRAM (u sdkconfig: CONFIG_SPIRAM_MODE_OCT; GPIO35–37 zauzeti). Tačna razvojna ploča (USB portovi, LED) – proveriti kad stigne.
+- Pločica: ESP32-S3-WROOM-1(U)-N16R8 – 16 MB Quad flash, 8 MB **Octal** PSRAM (u sdkconfig: CONFIG_SPIRAM_MODE_OCT; GPIO35–37 zauzeti).
+  - Preuzeta od profesora 2026-12-07; generička ploča u stilu DevKitC-1. Ima dva USB-C porta: "COM" (USB-UART čip CH343, na laptopu COM3, konzola UART0 na GPIO43/44) i "USB" (nativni USB-OTG / USB-Serial-JTAG, GPIO19/20). Ima dugmad RST i BOOT, RGB LED (verovatno WS2812 na GPIO48 – neprovereno) i crvenu LED za napajanje.
+  - Provereno esptool-om: ESP32-S3 (QFN56) rev v0.2, 40 MHz kristal, MAC c4:9e:7e:14:9f:98, flash 16 MB (proizvođač 0x68 = Boya, QIO 80 MHz), octal PSRAM 8 MB (AP, 64 Mbit, 80 MHz).
+  - Na njoj je bio profesorov ESP-IDF v5.5.6 projekat `camera_test`, koji je koristio 2.000.000 baud preko CH343 (korisno za brz prenos test skupa). Pun 16 MB backup je u `D:\New folder\master_rad\esp32_backup\camera_test_full_flash_16MB.bin` (vraćanje: `esptool write-flash 0 <fajl>`). Flash je zatim obrisan.
+  - esptool 5.7 i pyserial su instalirani u laptop venv.
 - Energija: korisnik za sada nema merni uređaj; dogovoriće se sa profesorom.
 
 ## Tehničke napomene
 - tensorflow-model-optimization (pruning/clustering/QAT) ne podržava Keras 3 – koristiti tf-keras (TF_USE_LEGACY_KERAS=1) ili proveriti aktuelnu kompatibilnost pre implementacije.
 - Pruning (provereno lokalno, TF 2.21 + tf_keras 2.21 + tfmot 0.8.1): radi. Maska se ažurira samo na svakih `frequency` koraka (podrazumevano 100) – raspored proređivanja podesiti prema broju koraka. tfmot NE proređuje DepthwiseConv2D (ostaje gust); proređuju se Conv2D (i 1×1) i Dense. Kod EdgeDCNet9 to znači da nestrukturirani pruning pogađa samo stem, 1×1 konvolucije i glavu.
+- Determinizam + fino podešavanje sa zamrznutim BN (training=False) na GPU: TF nema deterministički kernel za FusedBatchNormGradV3 u inference režimu → pre faze fine-tuninga pozvati `models.unfuse_batchnorm(model)` (ista funkcija, nefuzionisani kernel; provereno: izlazi identični, BN statistike ostaju zamrznute).
 - Laptop venv napravljen: `D:\New folder\master_rad\.venv` (Python 3.12, tensorflow 2.21.0, tf_keras 2.21.0, tensorflow-model-optimization 0.8.1).
 - Podatke pripremiti jednom (resize, podela, keš) i čuvati na Google Drive-u; učitelja istrenirati jednom i sačuvati.
 - Svi rezultati u mašinski čitljivom obliku (CSV/JSON po eksperimentu: konfiguracija, seed, metrike) radi kasnijih tabela i grafika u radu.
