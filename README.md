@@ -59,6 +59,7 @@ MyDrive/master_rad/
 | 02 | [02_train_teacher.ipynb](notebooks/02_train_teacher.ipynb) | T4 GPU | Teacher: MobileNetV2 (ImageNet) fine-tuned on VWW 160×160 |
 | 03 | [03_train_edgedcnet9_original.ipynb](notebooks/03_train_edgedcnet9_original.ipynb) | T4 GPU | Student baseline: original EdgeDCNet9 (sigmoid head, binary CE) trained from scratch on VWW 96×96 |
 | 04 | [04_train_edgedcnet9_logits.ipynb](notebooks/04_train_edgedcnet9_logits.ipynb) | T4 GPU | Same as 03, one change: Dense(2) logits output + softmax CE |
+| 05 | [05_train_edgedcnet9_bn.ipynb](notebooks/05_train_edgedcnet9_bn.ipynb) | T4 GPU | 04 + BatchNorm after every convolution (folded into the convs at conversion) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
