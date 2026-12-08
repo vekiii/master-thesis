@@ -108,6 +108,41 @@ early stopping). git `3c82e9c`. Session 42 min.
 Files: `results/edgedcnet9_logits_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/student/`.
 
+### Student: EdgeDCNet9 logits + BatchNorm, 96×96 (notebook 05, 2026-12-08)
+
+One change against notebook 04: BatchNormalization (Keras defaults, momentum 0.99) after every convolution (stem,
+depthwise, pointwise), before the ReLU6; convolutions still without bias. 13,358 parameters in Keras, 11,864 after
+folding BN into the convolutions (11,366 + 498 biases). BN uses the non-fused kernel (determinism). git `d7808a8`.
+Session 60 min.
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_original_96_seed25` | 153 | 133 | 0.4863 | 0.7637 | 15.5 | 39.5 min |
+| `edgedcnet9_logits_96_seed25` | 140 | 120 | 0.4823 | 0.7699 | 16.0 | 37.3 min |
+| `edgedcnet9_bn_96_seed25` | 125 | 105 | 0.4227 | 0.7990 | 22.0 | 45.9 min |
+
+Convergence and stability (val accuracy, from `training_history.csv`):
+
+| Run | First epoch val acc ≥ 0.70 | ≥ 0.75 | ≥ 0.765 | Mean epoch-to-epoch change, last 50 epochs | Min, last 50 epochs |
+|-----|---:|---:|---:|---:|---:|
+| original | 16 | 80 | 127 | 0.32 pp | 0.749 |
+| logits | 13 | 56 | 115 | 0.59 pp | 0.744 |
+| BatchNorm | 10 | 21 | 30 | 1.24 pp | 0.728 |
+
+* Test accuracy +2.96 pp over the logits model (0.7592 → 0.7888) and ROC AUC +3.5 pp (0.838 → 0.873); precision and
+  recall both rise, so this is a better model, not a shifted threshold. Larger than run-to-run noise is likely to be.
+* No start-up plateau: learning begins in epoch 1. The final level of the logits model (val 0.765) is reached in
+  epoch 30 instead of 115 (~4× fewer epochs). Training still stops after a similar number of epochs, because the model
+  keeps improving up to epoch 105.
+* Still no overfitting (train acc 0.801 vs val 0.799 at the best epoch); the train loss keeps falling slowly.
+* The val curve is about twice as noisy as without BN (single epochs drop to 0.728–0.76) while the train curve is
+  smooth: at the constant LR 1e-3 the weights and the BN moving statistics keep moving. The best epoch is partly
+  picked from this noise.
+* 22 s per epoch instead of 16 (+38 %, BN layers in the non-fused kernel); no cost on the MCU (BN is folded).
+
+Files: `results/edgedcnet9_bn_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
+`models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Accuracy is the primary VWW metric; person = positive class. "Keras float32" = the trained Keras model evaluated
@@ -119,9 +154,11 @@ in the training notebook (not a deployable file).
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
 | EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
+| EdgeDCNet9 logits + BN @96 | Keras float32 | Colab T4 | 0.7888 | 0.7990 | 0.7376 | 0.7671 | 0.8345 | 0.8731 | 2803 / 705 / 3554 / 997 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
-EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454.
+EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
+ROC AUC 0.8843.
 
 Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.

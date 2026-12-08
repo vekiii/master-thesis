@@ -1,0 +1,95 @@
+{
+  "run": "edgedcnet9_bn_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 13358,
+    "params_deployed": 11864,
+    "bn_channels": 498,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE (from logits)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 125,
+    "best_epoch": 105,
+    "best_val_loss": 0.42267,
+    "best_val_acc": 0.79901,
+    "mean_epoch_time_s": 22.0,
+    "total_train_time_min": 45.9
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.79901,
+      "precision": 0.81696,
+      "recall": 0.74833,
+      "f1": 0.78114,
+      "specificity": 0.84567,
+      "balanced_accuracy": 0.797,
+      "confusion": {
+        "tp": 4133,
+        "fp": 926,
+        "tn": 5074,
+        "fn": 1390
+      },
+      "roc_auc": 0.88426
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.78881,
+      "precision": 0.79903,
+      "recall": 0.73763,
+      "f1": 0.7671,
+      "specificity": 0.83447,
+      "balanced_accuracy": 0.78605,
+      "confusion": {
+        "tp": 2803,
+        "fp": 705,
+        "tn": 3554,
+        "fn": 997
+      },
+      "roc_auc": 0.87307
+    }
+  },
+  "env": {
+    "python": "3.13.16",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "d7808a8 Add Batch Normalization to EdgeDCNet9 model and update training notebook"
+  },
+  "session_time_s": 3593
+}
