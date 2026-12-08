@@ -15,9 +15,21 @@ def predict(model, ds):
     return labels, logits
 
 
-def binary_metrics(labels, logits):
+def person_probability(outputs, output='logits'):
+    """P(person) from the 2 model outputs. 'logits': softmax. 'sigmoid': two independent sigmoid probabilities
+    (original EdgeDCNet9 head); normalized p1 / (p0 + p1), so prob >= 0.5 exactly when argmax = person."""
+    out = np.asarray(outputs, dtype=np.float64)
+    if output == 'logits':
+        return softmax(out)[:, 1]
+    if output == 'sigmoid':
+        return out[:, 1] / np.maximum(out[:, 0] + out[:, 1], 1e-12)
+    raise ValueError(output)
+
+
+def binary_metrics(labels, logits, output='logits'):
+    """Metrics from the model outputs ('logits' or 'sigmoid' probabilities, see person_probability)."""
     labels = np.asarray(labels).astype(int)
-    prob = softmax(np.asarray(logits, dtype=np.float64))[:, 1]
+    prob = person_probability(logits, output)
     pred = (prob >= 0.5).astype(int)
     tp = int(((pred == 1) & (labels == 1)).sum())
     tn = int(((pred == 0) & (labels == 0)).sum())

@@ -47,6 +47,42 @@ def build_teacher(input_size=160, alpha=1.0, dropout=0.2, weights='imagenet'):
     return keras.Model(inp, out, name=f'teacher_mobilenetv2_{alpha:g}_{input_size}'), backbone
 
 
+EDGEDCNET9_STRIDES = (1, 2, 1, 2, 1, 2, 1, 2, 1)
+EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
+
+
+def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, name=None):
+    """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
+
+    Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
+    1,2,1,2,1) -> ReLU6 -> Conv2D 1x1 (6,12,12,24,24,48,48,48,48) -> ReLU6] -> MaxPool2D(3x3) -> Dropout(0.1)
+    -> Flatten -> Dense(2). No BatchNorm, no biases in the convolutions, Keras default initializers.
+
+    The original has no input preprocessing (the repo defines none); following our convention (raw pixels in
+    [0, 255] enter the model) a Rescaling(1/255) layer is put in front. It has no weights.
+    output: 'sigmoid' = original head (Dense(2, sigmoid), trained with binary CE on one-hot labels);
+            'logits'  = Dense(2) without activation (softmax CE; needed for distillation).
+    """
+    if output not in ('sigmoid', 'logits'):
+        raise ValueError(output)
+    L = keras.layers
+    inp = keras.Input((input_size, input_size, 3), name='image')
+    x = L.Rescaling(input_scale, name='scale_input')(inp)
+    x = L.Conv2D(3, 3, strides=2, padding='valid', use_bias=False, name='stem')(x)
+    for i, (s, c) in enumerate(zip(EDGEDCNET9_STRIDES, EDGEDCNET9_CHANNELS), 1):
+        x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
+        x = L.DepthwiseConv2D(3, strides=s, padding='valid', use_bias=False, name=f'b{i}_dw')(x)
+        x = L.ReLU(6.0, name=f'b{i}_dw_relu6')(x)
+        x = L.Conv2D(c, 1, padding='same', use_bias=False, name=f'b{i}_pw')(x)
+        x = L.ReLU(6.0, name=f'b{i}_pw_relu6')(x)
+    x = L.MaxPool2D(3, name='maxpool')(x)
+    x = L.Dropout(dropout, name='dropout')(x)
+    x = L.Flatten(name='flatten')(x)
+    out = L.Dense(2, activation='sigmoid' if output == 'sigmoid' else None, dtype='float32',
+                  name='probs' if output == 'sigmoid' else 'logits')(x)
+    return keras.Model(inp, out, name=name or f'edgedcnet9_{output}_{input_size}')
+
+
 def unfuse_batchnorm(model):
     """Switches every BatchNormalization layer in `model` (recursively) to the non-fused implementation.
 

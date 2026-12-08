@@ -48,6 +48,34 @@ def _to_float(x, y):
     return tf.cast(x, tf.float32), y
 
 
+def load_npy_split(data_dir, split):
+    """vww_96: (x uint8 (N, 96, 96, 3), y int32 (N,), image_id (N,)) from x_/y_/id_<split>.npy (notebook 01b)."""
+    import numpy as np
+    x = np.load(os.path.join(data_dir, f'x_{split}.npy'))
+    y = np.load(os.path.join(data_dir, f'y_{split}.npy')).astype(np.int32)
+    ids = np.load(os.path.join(data_dir, f'id_{split}.npy'))
+    return x, y, ids
+
+
+def array_dataset(x, y, batch_size, training, seed=None):
+    """Batched (image float32 in [0, 255], label) dataset from in-memory arrays (the whole split stays in RAM).
+
+    The images are held once as a CPU tensor; only indices are shuffled (seeded, every epoch) and each batch is
+    gathered from the tensor. training=True drops the last partial batch; training=False keeps the fixed order.
+    """
+    with tf.device('/CPU:0'):
+        images = tf.constant(x)
+        labels = tf.constant(y, dtype=tf.int32)
+    n = int(labels.shape[0])
+    idx = tf.data.Dataset.range(n)
+    if training:
+        idx = idx.shuffle(n, seed=seed, reshuffle_each_iteration=True)
+    idx = idx.batch(batch_size, drop_remainder=training)
+    ds = idx.map(lambda i: (tf.cast(tf.gather(images, i), tf.float32), tf.gather(labels, i)),
+                 num_parallel_calls=AUTOTUNE)
+    return ds.prefetch(AUTOTUNE)
+
+
 def tfrecord_dataset(data_dir, split, batch_size, training, size=160, seed=None, shuffle_buffer=20000):
     """Batched (image, label) dataset from the TFRecord shards of one split.
 
