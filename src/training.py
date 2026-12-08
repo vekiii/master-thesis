@@ -4,6 +4,12 @@ A checkpoint (every `every` epochs, and when the phase ends) holds everything ne
 session: model + optimizer state (incl. the augmentation RNG, which is part of the training model), the best weights
 so far, the early-stopping state and the per-epoch history. Two slots (a/b) are written alternately and state.json
 is replaced last, so an interrupted write never corrupts the last good checkpoint.
+
+Optional learning-rate reduction on plateau (`reduce_lr`), same rule as keras.callbacks.ReduceLROnPlateau
+(cooldown 0): when the monitored value has not improved by more than min_delta for `patience` epochs, the LR is
+multiplied by `factor` (not below `min_lr`) and the LR counter restarts. It is part of this callback so that its
+state (current LR, counter) is saved in the checkpoint and a resumed run continues exactly. The early-stopping
+counter is not reset by an LR reduction (as with the Keras callbacks).
 """
 import csv
 import json
@@ -16,13 +22,15 @@ import tf_keras as keras
 
 
 class ResumableTraining(keras.callbacks.Callback):
-    def __init__(self, ckpt_dir, target, patience=5, min_delta=1e-4, every=2, monitor='val_loss'):
-        """target: the model whose weights are kept as 'best' (e.g. the teacher without the augmentation layer)."""
+    def __init__(self, ckpt_dir, target, patience=5, min_delta=1e-4, every=2, monitor='val_loss', reduce_lr=None):
+        """target: the model whose weights are kept as 'best' (e.g. the teacher without the augmentation layer).
+        reduce_lr: None, or dict(factor=0.5, patience=5, min_lr=1e-5) for LR reduction on plateau."""
         super().__init__()
         self.ckpt_dir, self.target = ckpt_dir, target
         self.patience, self.min_delta, self.every, self.monitor = patience, min_delta, every, monitor
+        self.reduce_lr = reduce_lr
         self.state = {'epoch': 0, 'best': None, 'best_epoch': 0, 'wait': 0, 'done': False, 'slot': None,
-                      'history': []}
+                      'history': [], 'lr_wait': 0, 'lr_reductions': []}
         self.best_weights = None
         self._ckpt = None
         self._t0 = None
@@ -45,7 +53,15 @@ class ResumableTraining(keras.callbacks.Callback):
         if not self.state['done']:
             status = self._ckpt.read(os.path.join(self.ckpt_dir, f'ckpt_{slot}'))
             status.assert_existing_objects_matched()     # optimizer slots are restored on the first step
+            if self.reduce_lr and self.state.get('lr') is not None:     # self.model is set only inside fit()
+                keras.backend.set_value(train_model.optimizer.learning_rate, self.state['lr'])
         return self.state['epoch']
+
+    def _get_lr(self):
+        return float(keras.backend.get_value(self.model.optimizer.learning_rate))
+
+    def _set_lr(self, value):
+        keras.backend.set_value(self.model.optimizer.learning_rate, value)     # a variable: no retracing
 
     def save(self):
         slot = 'b' if self.state['slot'] == 'a' else 'a'
@@ -72,19 +88,32 @@ class ResumableTraining(keras.callbacks.Callback):
         current = logs[self.monitor]
         rec = {'epoch': epoch + 1, **logs, 'time_s': round(time.time() - self._t0, 1)}
         try:
-            rec['lr'] = float(keras.backend.get_value(self.model.optimizer.learning_rate))
+            rec['lr'] = self._get_lr()                   # the LR used in this epoch
         except Exception:
             pass
         st = self.state
         st['history'].append(rec)
         st['epoch'] = epoch + 1
-        if st['best'] is None or current < st['best'] - self.min_delta:
+        improved = st['best'] is None or current < st['best'] - self.min_delta
+        if improved:
             st['best'], st['best_epoch'], st['wait'] = current, epoch + 1, 0
             self.best_weights = self.target.get_weights()
         else:
             st['wait'] += 1
+        lr_msg = ''
+        if self.reduce_lr:
+            lr = self._get_lr()
+            st['lr_wait'] = 0 if improved else st.get('lr_wait', 0) + 1
+            if st['lr_wait'] >= self.reduce_lr['patience'] and lr > self.reduce_lr['min_lr'] * (1 + 1e-6):
+                lr = max(lr * self.reduce_lr['factor'], self.reduce_lr['min_lr'])
+                self._set_lr(lr)
+                st['lr_wait'] = 0
+                st.setdefault('lr_reductions', []).append({'after_epoch': epoch + 1, 'lr': lr})
+                lr_msg = f' | LR reduced to {lr:.2e}'
+            st['lr'] = lr
+            lr_msg = f' | lr {rec.get("lr", lr):.2e} (plateau {st["lr_wait"]}/{self.reduce_lr["patience"]})' + lr_msg
         print(f'    -> {self.monitor} {current:.4f} | best {st["best"]:.4f} (epoch {st["best_epoch"]}) | '
-              f'no improvement {st["wait"]}/{self.patience} | {rec["time_s"]:.0f} s', flush=True)
+              f'no improvement {st["wait"]}/{self.patience}{lr_msg} | {rec["time_s"]:.0f} s', flush=True)
         if st['wait'] >= self.patience:
             self.model.stop_training = True
             st['done'] = True
@@ -100,16 +129,20 @@ class ResumableTraining(keras.callbacks.Callback):
 
 
 def run_phase(name, train_model, target, train_ds, val_ds, ckpt_dir, max_epochs, patience=5, min_delta=1e-4,
-              every=2, verbose=2):
-    """Trains (or resumes) one phase, then loads the best weights into `target`. Returns the phase state."""
-    cb = ResumableTraining(ckpt_dir, target, patience=patience, min_delta=min_delta, every=every)
+              every=2, verbose=2, reduce_lr=None):
+    """Trains (or resumes) one phase, then loads the best weights into `target`. Returns the phase state.
+    reduce_lr: None (constant LR) or dict(factor=..., patience=..., min_lr=...), see ResumableTraining."""
+    cb = ResumableTraining(ckpt_dir, target, patience=patience, min_delta=min_delta, every=every,
+                           reduce_lr=reduce_lr)
     start = cb.restore(train_model)
     if cb.state['done']:
         print(f'{name}: already finished earlier (best epoch {cb.state["best_epoch"]}, '
               f'val_loss {cb.state["best"]:.4f}); loading its best weights.')
     else:
         print(f'{name}: ' + (f'resuming after epoch {start}' if start else 'starting') +
-              f' (early stopping: patience {patience}, cap {max_epochs} epochs)')
+              f' (early stopping: patience {patience}, cap {max_epochs} epochs' +
+              (f'; LR x{reduce_lr["factor"]} after {reduce_lr["patience"]} epochs without improvement, '
+               f'min {reduce_lr["min_lr"]:g}' if reduce_lr else '') + ')')
         train_model.fit(train_ds, validation_data=val_ds, initial_epoch=start, epochs=max_epochs,
                         callbacks=[cb], verbose=verbose)
         cb.finish()
