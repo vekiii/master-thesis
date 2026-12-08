@@ -1,4 +1,4 @@
-﻿"""Runs an INT8 .tflite on the ESP32-S3 (firmware/vww_bench) over the USB-UART bridge and measures it.
+"""Runs an INT8 .tflite on the ESP32-S3 (firmware/vww_bench) over the USB-UART bridge and measures it.
 
   python scripts/mcu_run.py --flash-firmware espnn|ref         write a firmware build (ESP-NN or TFLM reference)
   python scripts/mcu_run.py <model.tflite> --limit 50          smoke test (not recorded)
@@ -6,9 +6,12 @@
   python scripts/mcu_run.py <model.tflite> --bench-only        latency/RAM only (one image + timed Invokes)
 
 The model is written to the "model" flash partition only if the board does not already hold it (CRC check).
-Every test image is sent as the int8 input tensor (exactly the bytes the PC interpreter gets); the board returns
-the int8 outputs and the Invoke time. Outputs are compared image by image with results/<model>_pc_outputs.csv.
-Results (full runs): results/<model>_mcu_<espnn|ref>.json and ..._outputs.csv.
+Every test image is sent as raw uint8 pixels; the board quantizes them with the same table as the PC
+(src/tflite_utils.input_lut), so both get bit-identical input tensors. The board returns the int8 outputs, its
+decision and the stage times. Outputs are compared image by image with results/<run>/<artifact>_pc_outputs.csv.
+Results (full runs): results/<run>/<artifact>_mcu_<espnn|ref>.json and ..._outputs.csv, with per-image stage times:
+load (laptop disk), rx (UART receive + CRC on the board), preprocess, invoke (pure inference), postprocess (board),
+link (rest of the round trip). The board receives raw uint8 pixels and quantizes them itself.
 """
 import argparse
 import csv
@@ -22,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import CACHE, PROJECT, RESULTS, load_split
+from common import CACHE, PROJECT, load_split, results_dir
 
 PORT = 'COM3'
 BAUD = 2_000_000
@@ -97,13 +100,14 @@ class Board:
         tag, rest = self.command('INFO')
         return json.loads(rest)
 
-    def run(self, data, timeout=120):
-        self.ser.write(f'RUN {len(data)} {zlib.crc32(data)}\n'.encode() + data)
+    def run(self, pixels, timeout=120):
+        """Sends one raw uint8 image. Returns the device stage times (us), prediction, probability, int8 outputs."""
+        self.ser.write(f'RUN {len(pixels)} {zlib.crc32(pixels)}\n'.encode() + pixels)
         tag, rest = self.read_reply(timeout)
         if tag != 'OUT':
             raise RuntimeError(f'RUN failed: {tag} {rest}')
         v = [int(t) for t in rest.split()]
-        return v[0], v[1:]
+        return {'rx': v[0], 'preprocess': v[1], 'invoke': v[2], 'postprocess': v[3]}, v[4], v[5] / 1e6, v[6:]
 
     def bench(self, n, timeout):
         tag, rest = self.command(f'BENCH {n}', timeout=timeout)
@@ -135,13 +139,23 @@ def ensure_model(port, path):
     return board, info
 
 
-def load_pc_outputs(stem):
-    p = RESULTS / f'{stem}_pc_outputs.csv'
+def load_pc_outputs(out_dir, artifact):
+    p = out_dir / f'{artifact}_pc_outputs.csv'
     if not p.exists():
         return None
     with open(p) as f:
         rows = list(csv.DictReader(f))
     return {int(r['image_id']): (int(r['q0']), int(r['q1'])) for r in rows}
+
+
+# Per-image stages: 'load' and 'link' are measured on the laptop, the rest on the board (esp_timer).
+#   load        laptop reads the raw image from disk
+#   rx          board receives the image over UART and checks the CRC (data loading on the board)
+#   preprocess  board: uint8 -> int8 input tensor
+#   invoke      board: pure inference
+#   postprocess board: dequantize, softmax, decision
+#   link        rest of the round trip: command parsing, sending the reply back, USB latency (data writing)
+STAGES = ('load', 'rx', 'preprocess', 'invoke', 'postprocess', 'link')
 
 
 def main():
@@ -150,7 +164,7 @@ def main():
     ap.add_argument('--flash-firmware', choices=list(FIRMWARE_DIRS))
     ap.add_argument('--port', default=PORT)
     ap.add_argument('--limit', type=int, default=0, help='first N test images only (smoke test, not saved)')
-    ap.add_argument('--bench', type=int, default=50, help='timed Invokes for the latency (default 50)')
+    ap.add_argument('--bench', type=int, default=50, help='timed consecutive Invokes for the latency (default 50)')
     ap.add_argument('--bench-only', action='store_true')
     ap.add_argument('--arena', choices=['auto', 'internal', 'psram'], default='auto')
     args = ap.parse_args()
@@ -168,7 +182,6 @@ def main():
     from src import metrics, tflite_utils as tu
 
     path = Path(args.tflite)
-    stem = path.stem
     interp = tu.make_interpreter(path, reference_kernels=True)
     io = tu.io_details(interp)
     board, info = ensure_model(args.port, path)
@@ -183,62 +196,79 @@ def main():
     assert info['input']['bytes'] == int(np.prod(io['input_shape'])), 'input size mismatch'
     assert abs(info['input']['scale'] - io['input_scale']) < 1e-6 and info['input']['zero_point'] == io['input_zero_point']
 
-    size = io['input_shape'][1]
-    x, y, ids = load_split(size, 'test')
+    x, y, ids = load_split(io['input_shape'][1], 'test')
     n = 1 if args.bench_only else (args.limit or len(x))
-    x, y, ids = x[:n], y[:n], ids[:n]
+    y, ids = y[:n], ids[:n]
 
     q = np.zeros((n, io['output_shape'][-1]), np.int8)
-    invoke_us = np.zeros(n, np.int64)
-    t0 = time.time()
+    pred = np.zeros(n, np.int8)
+    times = {s: np.zeros(n, np.int64) for s in STAGES}           # microseconds
+    t_start = time.time()
     for i in range(n):
-        us, out = board.run(tu.quantize_input(x[i], io).tobytes())
-        invoke_us[i], q[i] = us, out
+        t0 = time.perf_counter_ns()
+        img = np.array(x[i])                                     # load (laptop disk)
+        t1 = time.perf_counter_ns()
+        dev, k, _, out = board.run(img.tobytes())
+        t2 = time.perf_counter_ns()
+        q[i], pred[i] = out, k
+        times['load'][i] = (t1 - t0) // 1000
+        for s in ('rx', 'preprocess', 'invoke', 'postprocess'):
+            times[s][i] = dev[s]
+        times['link'][i] = (t2 - t1) // 1000 - sum(dev.values())
         if (i + 1) % 250 == 0:
-            el = time.time() - t0
+            el = time.time() - t_start
             print(f'  {i + 1}/{n}  {el / (i + 1):.2f} s/image, ETA {(n - i - 1) * el / (i + 1) / 60:.0f} min', flush=True)
-    wall = time.time() - t0
+    wall = time.time() - t_start
 
-    bench_timeout = 60 + args.bench * max(1.0, 3 * invoke_us.max() / 1e6)
+    bench_timeout = 60 + args.bench * max(1.0, 3 * times['invoke'].max() / 1e6)
     bench = board.bench(args.bench, timeout=bench_timeout) if args.bench else None
     board.close()
 
-    res = {'model': stem, 'where': 'ESP32-S3', 'variant': variant, 'board': info,
+    timing = tu.timing_summary_ms({s: times[s] * 1000 for s in STAGES})      # us -> ns for the helper
+    timing['grouped'] = {k: v for k, v in timing['grouped'].items() if k != 'data_io'}
+    timing['grouped']['data_io'] = tu.timing_summary_ms(
+        {'io': (times['load'] + times['rx'] + times['link']) * 1000})['io']
+    res = {'model': path.stem, 'where': 'ESP32-S3', 'variant': variant, 'board': info,
            'tflite_bytes': path.stat().st_size, 'images': n, 'arena_mode': args.arena,
-           'latency_bench_us': bench,
-           'invoke_us_per_image': {'mean': float(invoke_us.mean()), 'min': int(invoke_us.min()),
-                                   'max': int(invoke_us.max())},
-           'wall_s': round(wall, 1)}
-    pc = load_pc_outputs(stem)               # read at the end: the PC run may finish while this one is running
+           'latency_bench_us': bench, 'timing_ms': timing, 'wall_s': round(wall, 1)}
+    out_dir, artifact = results_dir(path.stem)
+    pc = load_pc_outputs(out_dir, artifact)
     if pc is not None:
         ref = np.array([pc[int(i)] for i in ids], np.int8)
         diff = np.abs(q.astype(int) - ref.astype(int))
         res['match_pc'] = {'identical_images': int((diff.max(axis=1) == 0).sum()), 'images': n,
                            'max_abs_diff_lsb': int(diff.max())}
+    pc_pred = np.array([tu.postprocess(r, io)[0] for r in q], np.int8)
+    res['postprocess_matches_pc_rule'] = bool((pc_pred == pred).all())
     if not args.bench_only:
         res['metrics'] = metrics.binary_metrics(y, tu.dequantize_output(q, io))
 
-    print(f'invoke: mean {invoke_us.mean() / 1000:.2f} ms over {n} image(s); wall {wall:.0f} s')
+    print(f'{n} image(s), wall {wall:.0f} s; per-image stage means (ms):')
+    for s in STAGES:
+        print(f'  {s:>11}: {timing[s]["mean"]:.3f}')
     if bench:
-        print(f'bench ({bench["n"]} Invokes): mean {bench["mean_us"] / 1000:.2f} ms, min {bench["min_us"] / 1000:.2f}, '
-              f'max {bench["max_us"] / 1000:.2f}, std {bench["std_us"] / 1000:.3f} ms')
+        print(f'bench ({bench["n"]} consecutive Invokes): mean {bench["mean_us"] / 1000:.3f} ms, '
+              f'min {bench["min_us"] / 1000:.3f}, max {bench["max_us"] / 1000:.3f}, std {bench["std_us"] / 1000:.3f}')
     if 'match_pc' in res:
-        print('vs PC interpreter:', res['match_pc'])
+        print('outputs vs PC interpreter:', res['match_pc'])
+    print('board decisions follow the PC postprocess rule:', res['postprocess_matches_pc_rule'])
     if 'metrics' in res:
         print(res['metrics'])
 
     if args.limit:
         print('smoke test only: nothing saved')
         return
-    RESULTS.mkdir(exist_ok=True)
-    suffix = f'_mcu_{variant}' + ('' if args.arena == 'auto' else f'_{args.arena}') + ('_bench' if args.bench_only else '')
+    suffix = f'{artifact}_mcu_{variant}' + ('' if args.arena == 'auto' else f'_{args.arena}') + \
+             ('_bench' if args.bench_only else '')
     if not args.bench_only:
-        with open(RESULTS / f'{stem}{suffix}_outputs.csv', 'w', newline='') as f:
+        with open(out_dir / f'{suffix}_outputs.csv', 'w', newline='') as f:
             w = csv.writer(f)
-            w.writerow(['image_id', 'label', 'q0', 'q1', 'invoke_us'])
-            w.writerows(zip(ids.tolist(), y.tolist(), q[:, 0].tolist(), q[:, 1].tolist(), invoke_us.tolist()))
-    tu.save_json(res, RESULTS / f'{stem}{suffix}.json')
-    print('saved', RESULTS / f'{stem}{suffix}.json')
+            w.writerow(['image_id', 'label', 'q0', 'q1', 'pred'] + [f'{s}_us' for s in STAGES])
+            for i in range(n):
+                w.writerow([int(ids[i]), int(y[i]), int(q[i, 0]), int(q[i, 1]), int(pred[i])] +
+                           [int(times[s][i]) for s in STAGES])
+    tu.save_json(res, out_dir / f'{suffix}.json')
+    print('saved', out_dir / f'{suffix}.json')
 
 
 if __name__ == '__main__':

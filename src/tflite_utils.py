@@ -63,30 +63,87 @@ def input_is_pixel_minus_128(d):
     return d['input_dtype'] == 'int8' and d['input_scale'] == 1.0 and d['input_zero_point'] == -128
 
 
-def quantize_input(x_uint8, d):
-    """Raw uint8 pixels -> the int8 input tensor values (exactly what is sent to the MCU)."""
-    x = np.asarray(x_uint8)
-    if input_is_pixel_minus_128(d):
-        return (x.astype(np.int16) - 128).astype(np.int8)
-    q = np.round(x.astype(np.float64) / d['input_scale']) + d['input_zero_point']
+def input_lut(d):
+    """uint8 pixel -> int8 input value, for all 256 pixel values. Rounding half away from zero (as TFLite's
+    Quantize op and the MCU firmware do), so PC and MCU get bit-identical input tensors."""
+    p = np.arange(256, dtype=np.float64)
+    q = np.floor(p / d['input_scale'] + 0.5) + d['input_zero_point']
     return np.clip(q, -128, 127).astype(np.int8)
+
+
+def quantize_input(x_uint8, d):
+    """Raw uint8 pixels -> the int8 input tensor values (the same mapping runs on the MCU)."""
+    return input_lut(d)[np.asarray(x_uint8)]
 
 
 def dequantize_output(q, d):
     return (np.asarray(q, np.float32) - d['output_zero_point']) * d['output_scale']
 
 
-def run_int8(interp, x_int8, progress_every=0):
-    """Runs the interpreter image by image on int8 inputs (N, H, W, C). Returns int8 outputs (N, 2)."""
-    i, o = interp.get_input_details()[0]['index'], interp.get_output_details()[0]['index']
-    out = np.empty((len(x_int8), interp.get_output_details()[0]['shape'][-1]), np.int8)
-    for n, x in enumerate(x_int8):
-        interp.set_tensor(i, x[None])
-        interp.invoke()
-        out[n] = interp.get_tensor(o)[0]
+def postprocess(q, d):
+    """int8 outputs of one image -> (predicted class, its softmax probability). Ties go to the higher class index
+    (for 2 classes: person if p(person) >= 0.5), same rule as metrics.binary_metrics and the firmware."""
+    z = dequantize_output(q, d).astype(np.float64)
+    e = np.exp(z - z.max())
+    p = e / e.sum()
+    k = len(p) - 1 - int(np.argmax(p[::-1]))
+    return k, float(p[k])
+
+
+TIMING_STAGES = ('load', 'preprocess', 'input_copy', 'invoke', 'output_copy', 'postprocess', 'write')
+
+
+def run_timed(interp, x_uint8, d, progress_every=0):
+    """Runs the interpreter image by image on raw uint8 images (N, H, W, C), timing every stage per image.
+
+    Stages: load (read the raw image, x may be memory-mapped from disk), preprocess (uint8 -> int8 tensor),
+    input_copy (set_tensor), invoke (pure inference), output_copy (get_tensor), postprocess (dequantize, softmax,
+    decision), write (store the result). Returns (int8 outputs (N, C), predictions (N,), times_ns {stage: (N,)}).
+    """
+    import time
+    clock = time.perf_counter_ns
+    i_idx, o_idx = interp.get_input_details()[0]['index'], interp.get_output_details()[0]['index']
+    lut = input_lut(d)
+    n_img, n_out = len(x_uint8), d['output_shape'][-1]
+    out = np.empty((n_img, n_out), np.int8)
+    pred = np.empty(n_img, np.int8)
+    t = {s: np.empty(n_img, np.int64) for s in TIMING_STAGES}
+    for n in range(n_img):
+        t0 = clock()
+        img = np.array(x_uint8[n])                       # load
+        t1 = clock()
+        xq = lut[img][None]                              # preprocess
+        t2 = clock()
+        interp.set_tensor(i_idx, xq)                     # input copy
+        t3 = clock()
+        interp.invoke()                                  # pure inference
+        t4 = clock()
+        q = interp.get_tensor(o_idx)[0]                  # output copy
+        t5 = clock()
+        k, _ = postprocess(q, d)                         # postprocess
+        t6 = clock()
+        out[n], pred[n] = q, k                           # write
+        t7 = clock()
+        for s, a, b in zip(TIMING_STAGES, (t0, t1, t2, t3, t4, t5, t6), (t1, t2, t3, t4, t5, t6, t7)):
+            t[s][n] = b - a
         if progress_every and (n + 1) % progress_every == 0:
-            print(f'  {n + 1}/{len(x_int8)}', flush=True)
-    return out
+            print(f'  {n + 1}/{n_img}', flush=True)
+    return out, pred, t
+
+
+def timing_summary_ms(times_ns):
+    """{stage: {mean, median, p95, min, max} in ms} plus grouped totals (data I/O, pre, inference, post)."""
+    def stats(a):
+        a = np.asarray(a, np.float64) / 1e6
+        return {'mean': round(float(a.mean()), 4), 'median': round(float(np.median(a)), 4),
+                'p95': round(float(np.percentile(a, 95)), 4), 'min': round(float(a.min()), 4),
+                'max': round(float(a.max()), 4)}
+    s = {k: stats(v) for k, v in times_ns.items()}
+    g = lambda *ks: sum(np.asarray(times_ns[k], np.int64) for k in ks if k in times_ns)
+    s['grouped'] = {'data_io': stats(g('load', 'input_copy', 'output_copy', 'write')),
+                    'preprocess': stats(g('preprocess')), 'inference': stats(g('invoke')),
+                    'postprocess': stats(g('postprocess')), 'total': stats(g(*times_ns))}
+    return s
 
 
 def tflite_ops(tflite_path_or_bytes):

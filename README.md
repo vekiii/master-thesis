@@ -17,7 +17,7 @@ project/
 │                INT8 TFLite conversion/evaluation
 ├── scripts/     laptop-side scripts: evaluation cache, INT8 conversion, PC interpreter evaluation, MCU runner
 ├── firmware/    ESP-IDF project for the ESP32-S3: TFLM + ESP-NN benchmark firmware (see firmware/README.md)
-├── results/     machine-readable results, JSON/CSV per experiment
+├── results/     machine-readable results, one folder per trained model (training.json, int8_pc.json, ...)
 └── results.md   human-readable results log (full test-set runs only)
 ```
 
@@ -27,8 +27,8 @@ project/
 |--------|---------|
 | `scripts/prepare_eval_data.py 160 [96]` | once: local cache (`../cache/`) with the test split as uint8 arrays sorted by image_id and the 500-image calibration set |
 | `scripts/convert_int8.py <model.keras>` | PTQ to a fully INT8 `.tflite` (int8 input/output) next to the Keras model |
-| `scripts/eval_tflite.py <model.tflite> [--limit 50]` | Python TFLite interpreter on the test split → `results/<model>_pc.json` + per-image outputs |
-| `scripts/mcu_run.py <model.tflite> [--limit 50]` | same test images on the ESP32-S3 → `results/<model>_mcu_<espnn\|ref>.json`, latency, RAM, output match with the PC |
+| `scripts/eval_tflite.py <model.tflite> [--limit 50]` | Python TFLite interpreter on the test split → `results/<run>/<artifact>_pc.json` + per-image outputs and stage times |
+| `scripts/mcu_run.py <model.tflite> [--limit 50]` | same test images on the ESP32-S3 → `results/<run>/<artifact>_mcu_<espnn\|ref>.json`: per-stage times, bench latency, RAM, output match with the PC |
 
 Data and trained models live on Google Drive, not in the repository:
 
@@ -37,7 +37,7 @@ MyDrive/master_rad/
 ├── data/vww_160/   train/ val/ test/ TFRecord shards (160×160 JPEG), vww_metadata.csv.gz, dataset_summary.json
 ├── data/vww_96/    x_/y_/id_{train,val,test}.npy (96×96 raw uint8), vww_metadata.csv.gz, dataset_summary.json
 ├── models/         Keras models and .tflite files (models/teacher/ from notebook 02)
-├── results/        per-experiment JSON, training history CSV and curves written by the notebooks
+├── results/<run>/  training.json, training_history.csv, training_curves.png written by the notebooks
 └── checkpoints/    resumable training state (can be deleted after a run has finished)
 ```
 
