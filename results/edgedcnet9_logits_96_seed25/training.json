@@ -1,0 +1,92 @@
+{
+  "run": "edgedcnet9_logits_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 11366,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_logits_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE (from logits)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 140,
+    "best_epoch": 120,
+    "best_val_loss": 0.48228,
+    "best_val_acc": 0.76994,
+    "mean_epoch_time_s": 16.0,
+    "total_train_time_min": 37.3
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.76994,
+      "precision": 0.79163,
+      "recall": 0.70578,
+      "f1": 0.74624,
+      "specificity": 0.829,
+      "balanced_accuracy": 0.76739,
+      "confusion": {
+        "tp": 3898,
+        "fp": 1026,
+        "tn": 4974,
+        "fn": 1625
+      },
+      "roc_auc": 0.84544
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.75915,
+      "precision": 0.77155,
+      "recall": 0.695,
+      "f1": 0.73128,
+      "specificity": 0.81639,
+      "balanced_accuracy": 0.75569,
+      "confusion": {
+        "tp": 2641,
+        "fp": 782,
+        "tn": 3477,
+        "fn": 1159
+      },
+      "roc_auc": 0.838
+    }
+  },
+  "env": {
+    "python": "3.13.16",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "3c82e9c Add EdgeDCNet9 training results and metrics"
+  },
+  "session_time_s": 2513
+}

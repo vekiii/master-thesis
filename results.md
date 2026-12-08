@@ -84,6 +84,30 @@ Colab T4, TF 2.21.0, tf_keras 2.21.0, Python 3.13.16; git `ce9ef03`. Session 45 
 Files: `results/edgedcnet9_original_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/student/`.
 
+### Student: EdgeDCNet9 with logits output, 96×96 (notebook 04, 2026-12-08)
+
+One change against notebook 03: Dense(2) without activation (logits) and softmax CE on the integer labels, instead of
+Dense(2, sigmoid) + binary CE on one-hot labels. Everything else identical (seed, data, augmentation, optimizer,
+early stopping). git `3c82e9c`. Session 42 min.
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_original_96_seed25` | 153 | 133 | 0.4863 | 0.7637 | 15.5 | 39.5 min |
+| `edgedcnet9_logits_96_seed25` | 140 | 120 | 0.4823 | 0.7699 | 16.0 | 37.3 min |
+
+* Start-up plateau shorter: epochs 1–4 (original: 1–7), then the same shape of curves; again no overfitting
+  (train acc 0.767 vs val 0.766 at the best epoch) and a noisy val curve.
+* Test accuracy is the same as the original (0.7592 vs 0.7593, one image apart) and so is the ROC AUC
+  (0.838 vs 0.837): the ranking quality did not change. The operating point moved: the logits model is more
+  conservative (recall 0.695 vs 0.718, specificity 0.816 vs 0.796). The +0.6 pp on val is not confirmed on test
+  (val is also the early-stopping set). With one seed, a difference this small is within run-to-run noise.
+* Expected from theory: a 2-way softmax is a sigmoid of the logit difference, so both heads describe the same
+  family of decision functions; only the loss and its gradients differ. The logits head is kept as the base for the
+  next steps because KD needs logits (temperature) and it extends to multi-class data (MedMNIST).
+
+Files: `results/edgedcnet9_logits_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
+`models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Accuracy is the primary VWW metric; person = positive class. "Keras float32" = the trained Keras model evaluated
@@ -94,8 +118,10 @@ in the training notebook (not a deployable file).
 | Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
+| EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
 
-Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435.
+Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
+EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454.
 
 Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
