@@ -57,6 +57,7 @@ MyDrive/master_rad/
 | 01 | [01_prepare_vww.ipynb](notebooks/01_prepare_vww.ipynb) | CPU | Build VWW from COCO 2014 → 160×160 JPEG TFRecords on Drive |
 | 01b | [01b_prepare_vww_96.ipynb](notebooks/01b_prepare_vww_96.ipynb) | CPU | Same images/splits, resized from the originals to 96×96 → raw uint8 `.npy` on Drive |
 | 02 | [02_train_teacher.ipynb](notebooks/02_train_teacher.ipynb) | T4 GPU | Teacher: MobileNetV2 (ImageNet) fine-tuned on VWW 160×160 |
+| 03 | [03_train_edgedcnet9_original.ipynb](notebooks/03_train_edgedcnet9_original.ipynb) | T4 GPU | Student baseline: original EdgeDCNet9 (sigmoid head, binary CE) trained from scratch on VWW 96×96 |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
