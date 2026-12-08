@@ -63,6 +63,27 @@ After phase 2 epoch 11 the training loss keeps falling while the val loss stays 
 Files: `results/teacher_mobilenetv2_160_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/teacher/`.
 
+### Student: EdgeDCNet9 original, 96×96 (notebook 03, 2026-12-08)
+
+Architecture as in the original repository, 11,366 parameters; head MaxPool2D(3×3) → Dropout(0.1) → Flatten →
+Dense(2, sigmoid), binary CE on one-hot labels; input Rescaling(1/255) inside the model. From scratch (Keras default
+initializers), seed 25, batch 128, Adam LR 1e-3 constant, no class weights, the same fixed augmentation as the
+teacher, float32 (no mixed precision), deterministic ops. Early stopping on val loss, patience 20, min_delta 1e-3.
+Colab T4, TF 2.21.0, tf_keras 2.21.0, Python 3.13.16; git `ce9ef03`. Session 45 min.
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_original_96_seed25` | 153 | 133 | 0.4863 | 0.7637 | 15.5 | 39.5 min |
+
+* Start-up plateau: epochs 1–7 stay at loss 0.6923 (= entropy of the 52/48 class split) and predict "no person"
+  for every image; learning starts in epoch 8. This is the vanishing signal at initialization (no BatchNorm).
+* No overfitting: the train accuracy (with augmentation and dropout) stays at the val accuracy (0.765 vs 0.764 at the
+  best epoch); the train loss is still falling slowly when training stops. The model is limited by its capacity and
+  optimization, not by over-fitting. The val curve is noisy (±1 pp from epoch to epoch) at the constant LR.
+
+Files: `results/edgedcnet9_original_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
+`models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Accuracy is the primary VWW metric; person = positive class. "Keras float32" = the trained Keras model evaluated
@@ -72,6 +93,9 @@ in the training notebook (not a deployable file).
 |-------|--------|-------|---------:|----------:|-------:|---:|------------:|--------:|-------------------|
 | Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
+| EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
+
+Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435.
 
 Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.

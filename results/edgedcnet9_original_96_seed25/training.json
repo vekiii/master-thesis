@@ -1,0 +1,92 @@
+{
+  "run": "edgedcnet9_original_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (original)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2, sigmoid)",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 11366,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_original_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "sigmoid",
+    "loss": "binary CE on one-hot labels",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 153,
+    "best_epoch": 133,
+    "best_val_loss": 0.48633,
+    "best_val_acc": 0.76369,
+    "mean_epoch_time_s": 15.5,
+    "total_train_time_min": 39.5
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.76369,
+      "precision": 0.76425,
+      "recall": 0.73312,
+      "f1": 0.74836,
+      "specificity": 0.79183,
+      "balanced_accuracy": 0.76247,
+      "confusion": {
+        "tp": 4049,
+        "fp": 1249,
+        "tn": 4751,
+        "fn": 1474
+      },
+      "roc_auc": 0.8435
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.75928,
+      "precision": 0.75862,
+      "recall": 0.71789,
+      "f1": 0.7377,
+      "specificity": 0.7962,
+      "balanced_accuracy": 0.75705,
+      "confusion": {
+        "tp": 2728,
+        "fp": 868,
+        "tn": 3391,
+        "fn": 1072
+      },
+      "roc_auc": 0.83742
+    }
+  },
+  "env": {
+    "python": "3.13.16",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "ce9ef03 README update"
+  },
+  "session_time_s": 2670
+}
