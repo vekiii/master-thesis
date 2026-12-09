@@ -240,6 +240,50 @@ LR reductions after epochs 33, 58, 68, 78, 86 (1e-3 → 3.1e-5); the best epoch 
 Files: `results/edgedcnet9_bn_rlr_gap_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### Student: EdgeDCNet9 logits + BN + LR plateau + stem 8 with zero padding, 96×96 (notebook 08, 2026-12-09)
+
+Change against notebook 06 (the base; max-pool head): the stem has 8 filters instead of 3 and a ZeroPadding2D(1)
+before it (valid conv, as in the blocks). Stem output 48×48×8 instead of 47×47×3; block 1's depthwise conv works on
+8 channels and its 1×1 conv maps 8 → 6; from block 2 on everything is unchanged. 12,084 deployed parameters (+220,
++1.9 %), ~1.36 M MACs instead of 0.86 M (estimate). The padding is bundled with the stem change (expected effect
+negligible). git `5845cfb`. Session 62 min.
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_bn_rlr_96_seed25` (stem 3) | 98 | 78 | 0.4304 | 0.7985 | 24.2 | 39.5 min |
+| `edgedcnet9_bn_rlr_stem8pad_96_seed25` (stem 8) | 119 | 99 | 0.4029 | 0.8136 | 27.8 | 55.1 min |
+
+LR reductions after epochs 77, 88, 107, 115 (1e-3 → 6.25e-5); the best epoch was at LR 2.5e-4.
+
+| LR | Epochs | Mean val acc | Mean train acc | Mean epoch-to-epoch change of val acc |
+|---:|---:|---:|---:|---:|
+| 1e-3 | 1–77 | 0.768 | 0.771 | 0.98 pp |
+| 5e-4 | 78–88 | 0.809 | 0.812 | 0.52 pp |
+| 2.5e-4 | 89–107 | 0.812 | 0.816 | 0.23 pp |
+| 1.25e-4 | 108–115 | 0.814 | 0.818 | 0.09 pp |
+| 6.25e-5 | 116–119 | 0.813 | 0.818 | 0.11 pp |
+
+**Analysis.**
+
+* Clear gain from 220 parameters: test 0.8054 vs 0.7903 (+1.51 pp, 122 images; ≈ 2.4 standard errors of an
+  unpaired difference), ROC AUC 0.886 vs 0.868 (+1.8 pp), F1 0.788 vs 0.767; val 0.8136 vs 0.7985 (+1.5 pp), best
+  val loss 0.4029 vs 0.4304. Val and test agree on the size of the gain. First student above 80 % on test.
+* The gain is mostly recall: 0.768 vs 0.733 (+3.5 pp, 134 fewer missed persons) at almost the same specificity
+  (0.839 vs 0.842). The model finds more persons, as expected if the 3-channel stem was discarding information
+  needed to see them.
+* The stem was a real bottleneck: train acc rises with val (0.816 vs 0.796 at the best epoch), still with no
+  overfitting (train − val ≈ 0.3 pp). The model is still capacity-limited, so wider later layers (planned 09) are
+  the logical next step.
+* Learning is faster and lasts longer: val ≥ 0.75 at epoch 19 (06: 21), ≥ 0.78 at 29 (06: 34), ≥ 0.80 at 53 (06:
+  never). The first LR cut came only after epoch 77 (06: 49), i.e. the model kept improving at LR 1e-3 for longer.
+  The run is longer (119 epochs, 55 min) and an epoch is 15 % slower (27.8 vs 24.2 s; more computation at 48×48).
+* Effect of the zero padding alone is not separated; it adds one pixel row/column of input coverage and ~2 % MACs,
+  so the gain is attributed to the 8 stem filters.
+* 08 becomes the new base.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
+model on Drive in `models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
@@ -259,11 +303,13 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN @96 | Keras float32 | Colab T4 | 0.7888 | 0.7990 | 0.7376 | 0.7671 | 0.8345 | 0.8731 | 2803 / 705 / 3554 / 997 |
 | EdgeDCNet9 logits + BN + LR plateau @96 | Keras float32 | Colab T4 | 0.7903 | 0.8049 | 0.7329 | 0.7672 | 0.8415 | 0.8676 | 2785 / 675 / 3584 / 1015 |
 | EdgeDCNet9 logits + BN + LR plateau + GAP @96 | Keras float32 | Colab T4 | 0.7767 | 0.7885 | 0.7192 | 0.7523 | 0.8279 | 0.8614 | 2733 / 733 / 3526 / 1067 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded) @96 | Keras float32 | Colab T4 | 0.8054 | 0.8095 | 0.7682 | 0.7883 | 0.8387 | 0.8858 | 2919 / 687 / 3572 / 881 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
-GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728.
+GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
+0.8136, F1 0.8008, ROC AUC 0.8957.
 
 Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.

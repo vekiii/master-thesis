@@ -1,0 +1,125 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 13608,
+    "params_deployed": 12084,
+    "bn_channels": 508,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE (from logits)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 119,
+    "best_epoch": 99,
+    "best_val_loss": 0.4029,
+    "best_val_acc": 0.81359,
+    "mean_epoch_time_s": 27.8,
+    "total_train_time_min": 55.1,
+    "lr_at_best_epoch": 0.0002500000118743628,
+    "final_lr": 6.25000029685907e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 77,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 88,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 107,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 115,
+        "lr": 6.25000029685907e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.81359,
+      "precision": 0.82088,
+      "recall": 0.78164,
+      "f1": 0.80078,
+      "specificity": 0.843,
+      "balanced_accuracy": 0.81232,
+      "confusion": {
+        "tp": 4317,
+        "fp": 942,
+        "tn": 5058,
+        "fn": 1206
+      },
+      "roc_auc": 0.89574
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.80543,
+      "precision": 0.80948,
+      "recall": 0.76816,
+      "f1": 0.78828,
+      "specificity": 0.83869,
+      "balanced_accuracy": 0.80343,
+      "confusion": {
+        "tp": 2919,
+        "fp": 687,
+        "tn": 3572,
+        "fn": 881
+      },
+      "roc_auc": 0.88576
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "5845cfb Enhance EdgeDCNet9 model with wider stem and zero padding"
+  },
+  "session_time_s": 3722
+}
