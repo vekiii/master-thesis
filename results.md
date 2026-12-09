@@ -193,6 +193,53 @@ LR reductions after epochs 49, 58, 67, 76, 86, 94 (1e-3 → 1.56e-5); the best e
 Files: `results/edgedcnet9_bn_rlr_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/student/`.
 
+### Student: EdgeDCNet9 logits + BN + LR plateau + GAP head, 96×96 (notebook 07, 2026-12-09)
+
+One change against notebook 06: the head MaxPool2D(3×3) → Dropout → Flatten → Dense(2) is replaced by
+GlobalAveragePooling2D → Dropout(0.1) → Dense(2). The last feature map is 3×3×48 at 96×96 input, so the original
+head is exactly global max pooling and this run compares global max vs global average over the same 9 positions;
+both give a 48-dim vector to the same Dense(2) (98 parameters). Same model otherwise (11,864 deployed parameters).
+git `96768c9`. Session 44 min. From this run on, per-image test outputs are saved (`test_outputs_float32.csv`).
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_bn_rlr_96_seed25` (max) | 98 | 78 | 0.4304 | 0.7985 | 24.2 | 39.5 min |
+| `edgedcnet9_bn_rlr_gap_96_seed25` (GAP) | 90 | 70 | 0.4419 | 0.7924 | 26.0 | 39.0 min |
+
+LR reductions after epochs 33, 58, 68, 78, 86 (1e-3 → 3.1e-5); the best epoch was at LR 1.25e-4.
+
+| LR | Epochs 06 (max) | Mean val acc 06 | Epochs 07 (GAP) | Mean val acc 07 | Mean change 07 |
+|---:|---:|---:|---:|---:|---:|
+| 1e-3 | 1–49 | 0.734 | 1–33 | 0.726 | 1.47 pp |
+| 5e-4 | 50–58 | 0.786 | 34–58 | 0.778 | 1.08 pp |
+| 2.5e-4 | 59–67 | 0.793 | 59–68 | 0.788 | 0.41 pp |
+| 1.25e-4 | 68–76 | 0.795 | 69–78 | 0.792 | 0.11 pp |
+| 6.25e-5 | 77–86 | 0.797 | 79–86 | 0.792 | 0.13 pp |
+| 3.1e-5 | 87–94 | 0.797 | 87–90 | 0.792 | 0.09 pp |
+
+**Analysis.**
+
+* GAP is worse than global max: test 0.7767 vs 0.7903 (−1.37 pp, 110 images), ROC AUC 0.861 vs 0.868, F1 0.752 vs
+  0.767; val 0.7924 vs 0.7985 (−0.6 pp), best val loss 0.4419 vs 0.4304. The test difference is ≈ 2 standard errors
+  of an unpaired difference (≈ 0.65 pp); a paired McNemar test needs per-image outputs of 06 (not yet generated).
+  Recall and specificity drop by the same amount (0.719 vs 0.733 and 0.828 vs 0.842, both −1.4 pp): the operating
+  point did not move, the classes are separated worse overall (lower AUC).
+* It is not overfitting: train acc at the best epoch is also lower (0.795 vs 0.800), and at every LR level the GAP
+  model sits 0.3–0.8 pp below the max model on val. The GAP head fits the data worse, not generalizes worse.
+* GAP starts faster (val ≥ 0.70 at epoch 8 vs 10, ≥ 0.75 at 17 vs 21: the gradient reaches all 9 positions instead of
+  one), but reaches its plateau earlier (first LR cut after epoch 33 vs 49) and lower.
+* Likely reason: VWW asks whether a person is present anywhere, an OR over positions, which max pooling
+  implements directly. Averaging dilutes a person that activates only one or two of the 9 cells; in 58 % of the
+  test person images the largest person covers less than 1/9 of the image (15 % less than 2 %). The receptive
+  fields of the last cells are much larger than one cell, and specificity fell as much as recall, so this is a
+  hypothesis, not a proven cause; the planned per-person-size analysis can test it (recall of 06 vs 07 by
+  `max_person_frac`, and false positives on "no person" images with a tiny person).
+* The val→test drop is larger for GAP (1.6 pp vs 0.8 pp); with one seed this may be chance.
+* Conclusion: the max (= global max at 96×96) head stays in the baseline; 06 remains the base for the next changes.
+
+Files: `results/edgedcnet9_bn_rlr_gap_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
+model on Drive in `models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
@@ -211,10 +258,12 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
 | EdgeDCNet9 logits + BN @96 | Keras float32 | Colab T4 | 0.7888 | 0.7990 | 0.7376 | 0.7671 | 0.8345 | 0.8731 | 2803 / 705 / 3554 / 997 |
 | EdgeDCNet9 logits + BN + LR plateau @96 | Keras float32 | Colab T4 | 0.7903 | 0.8049 | 0.7329 | 0.7672 | 0.8415 | 0.8676 | 2785 / 675 / 3584 / 1015 |
+| EdgeDCNet9 logits + BN + LR plateau + GAP @96 | Keras float32 | Colab T4 | 0.7767 | 0.7885 | 0.7192 | 0.7523 | 0.8279 | 0.8614 | 2733 / 733 / 3526 / 1067 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
-ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785.
+ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
+GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728.
 
 Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
