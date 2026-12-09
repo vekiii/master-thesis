@@ -143,6 +143,43 @@ Convergence and stability (val accuracy, from `training_history.csv`):
 Files: `results/edgedcnet9_bn_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/student/`.
 
+### Student: EdgeDCNet9 logits + BN + LR reduction on plateau, 96×96 (notebook 06, 2026-12-09)
+
+One change against notebook 05: the LR (start 1e-3) is halved when the val loss has not improved by more than
+min_delta 1e-3 for 8 epochs, min 1e-5 (ReduceLROnPlateau rule, cooldown 0, state kept in the checkpoint); the
+early-stopping counter is not reset by a reduction. Same model (11,864 deployed parameters). git `9176997`.
+Session 47 min.
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_bn_96_seed25` | 125 | 105 | 0.4227 | 0.7990 | 22.0 | 45.9 min |
+| `edgedcnet9_bn_rlr_96_seed25` | 98 | 78 | 0.4304 | 0.7985 | 24.2 | 39.5 min |
+
+LR reductions after epochs 49, 58, 67, 76, 86, 94 (1e-3 → 1.56e-5); the best epoch was at LR 6.25e-5.
+
+| LR | Epochs | Mean val acc | Mean epoch-to-epoch change of val acc |
+|---:|---:|---:|---:|
+| 1e-3 | 1–49 | 0.734 | 1.28 pp |
+| 5e-4 | 50–58 | 0.786 | 0.34 pp |
+| 2.5e-4 | 59–67 | 0.793 | 0.15 pp |
+| 1.25e-4 | 68–76 | 0.795 | 0.13 pp |
+| 6.25e-5 | 77–86 | 0.797 | 0.11 pp |
+| ≤ 3.1e-5 | 87–98 | 0.797 | 0.10 pp |
+
+* Epochs 1–49 are identical to notebook 05 (same seed, deterministic ops), so the two runs differ only from the
+  first LR reduction on; the first reduction fell exactly where the replay of the rule over the 05 history predicted.
+* Val noise over the last 50 epochs: 0.21 pp per epoch instead of 1.24 pp (6× lower); lowest val acc 0.777 instead
+  of 0.728. Training is 27 epochs shorter (98 vs 125).
+* Accuracy is the same: test 0.7903 vs 0.7888 (+0.15 pp, 12 images), ROC AUC 0.868 vs 0.873. The lower best val
+  loss of 05 (0.4227 vs 0.4304) was a single favourable epoch of a noisy curve; 06 settles at a stable value.
+* The model converges to val ≈ 0.797–0.798 with train acc at the same level (0.799): no overfitting, so ≈ 80 % looks
+  like the capacity limit of this architecture under this training. Further gains have to come from capacity
+  (width, head) or from distillation, not from optimization.
+* Kept as part of the protocol for all following models (stable best epoch, reproducible comparisons, shorter runs).
+
+Files: `results/edgedcnet9_bn_rlr_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
+`models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Accuracy is the primary VWW metric; person = positive class. "Keras float32" = the trained Keras model evaluated
@@ -155,10 +192,11 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
 | EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
 | EdgeDCNet9 logits + BN @96 | Keras float32 | Colab T4 | 0.7888 | 0.7990 | 0.7376 | 0.7671 | 0.8345 | 0.8731 | 2803 / 705 / 3554 / 997 |
+| EdgeDCNet9 logits + BN + LR plateau @96 | Keras float32 | Colab T4 | 0.7903 | 0.8049 | 0.7329 | 0.7672 | 0.8415 | 0.8676 | 2785 / 675 / 3584 / 1015 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
-ROC AUC 0.8843.
+ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785.
 
 Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
