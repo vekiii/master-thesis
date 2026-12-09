@@ -52,7 +52,7 @@ EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
 
 
 def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, batchnorm=False,
-                     name=None):
+                     head='maxpool', name=None):
     """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
 
     Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
@@ -68,9 +68,14 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
             use_bias=False (BN's beta is the bias). The INT8 converter folds each BN into the preceding
             convolution, so the deployed model gets one bias per conv output channel (+498 parameters) and no
             extra operations.
+    head: 'maxpool' = original MaxPool2D(3x3) -> Dropout -> Flatten (at 96x96 the last map is 3x3, so this is a
+            global max pool); 'gap' = modification: GlobalAveragePooling2D -> Dropout (no weights either way; the
+            Dense layer has the same 48x2 + 2 parameters).
     """
     if output not in ('sigmoid', 'logits'):
         raise ValueError(output)
+    if head not in ('maxpool', 'gap'):
+        raise ValueError(head)
     L = keras.layers
 
     def bn(x, layer_name):
@@ -88,9 +93,13 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         x = L.Conv2D(c, 1, padding='same', use_bias=False, name=f'b{i}_pw')(x)
         x = bn(x, f'b{i}_pw_bn')
         x = L.ReLU(6.0, name=f'b{i}_pw_relu6')(x)
-    x = L.MaxPool2D(3, name='maxpool')(x)
-    x = L.Dropout(dropout, name='dropout')(x)
-    x = L.Flatten(name='flatten')(x)
+    if head == 'maxpool':
+        x = L.MaxPool2D(3, name='maxpool')(x)
+        x = L.Dropout(dropout, name='dropout')(x)
+        x = L.Flatten(name='flatten')(x)
+    else:
+        x = L.GlobalAveragePooling2D(name='gap')(x)
+        x = L.Dropout(dropout, name='dropout')(x)
     out = L.Dense(2, activation='sigmoid' if output == 'sigmoid' else None, dtype='float32',
                   name='probs' if output == 'sigmoid' else 'logits')(x)
     return keras.Model(inp, out, name=name or f'edgedcnet9_{output}_{input_size}')

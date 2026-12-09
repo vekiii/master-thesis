@@ -1,6 +1,7 @@
 # Results
 
-Full test-set runs only; 50-image smoke tests are not recorded.
+Full test-set runs only; 50-image smoke tests are not recorded. Every trained model has a short **Analysis** of
+its results (the same analysis as given in the conversation when the run was reviewed).
 PC = INT8/float `.tflite` in the Python TFLite interpreter on the laptop; MCU = ESP32-S3 N16R8.
 The table columns are fixed at the first test.
 
@@ -59,7 +60,11 @@ Colab T4, TF 2.21.0, tf_keras 2.21.0, Python 3.13.16; git `2406567`. Session 62 
 | 1 – frozen backbone | 1e-3 | 9 | 4 | 0.2777 | 0.8905 | 69 |
 | 2 – full fine-tuning | 1e-5 | 16 | 11 | 0.1789 | 0.9320 | 209 |
 
-After phase 2 epoch 11 the training loss keeps falling while the val loss stays flat (onset of overfitting).
+**Analysis.** Phase 1 (frozen ImageNet backbone, only the new head trained) reaches 89.1 % val accuracy within 4
+epochs; fine-tuning the whole network at a 100× lower LR adds 4.2 pp (93.2 %). After phase 2 epoch 11 the training
+loss keeps falling while the val loss stays flat (onset of overfitting), so early stopping ends the run in time.
+With 93.4 % on the test split the teacher is ~17 pp above the original student, which leaves room for distillation.
+
 Files: `results/teacher_mobilenetv2_160_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/teacher/`.
 
@@ -74,6 +79,8 @@ Colab T4, TF 2.21.0, tf_keras 2.21.0, Python 3.13.16; git `ce9ef03`. Session 45 
 | Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
 |-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
 | `edgedcnet9_original_96_seed25` | 153 | 133 | 0.4863 | 0.7637 | 15.5 | 39.5 min |
+
+**Analysis.**
 
 * Start-up plateau: epochs 1–7 stay at loss 0.6923 (= entropy of the 52/48 class split) and predict "no person"
   for every image; learning starts in epoch 8. This is the vanishing signal at initialization (no BatchNorm).
@@ -94,6 +101,8 @@ early stopping). git `3c82e9c`. Session 42 min.
 |-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
 | `edgedcnet9_original_96_seed25` | 153 | 133 | 0.4863 | 0.7637 | 15.5 | 39.5 min |
 | `edgedcnet9_logits_96_seed25` | 140 | 120 | 0.4823 | 0.7699 | 16.0 | 37.3 min |
+
+**Analysis.**
 
 * Start-up plateau shorter: epochs 1–4 (original: 1–7), then the same shape of curves; again no overfitting
   (train acc 0.767 vs val 0.766 at the best epoch) and a noisy val curve.
@@ -128,6 +137,8 @@ Convergence and stability (val accuracy, from `training_history.csv`):
 | original | 16 | 80 | 127 | 0.32 pp | 0.749 |
 | logits | 13 | 56 | 115 | 0.59 pp | 0.744 |
 | BatchNorm | 10 | 21 | 30 | 1.24 pp | 0.728 |
+
+**Analysis.**
 
 * Test accuracy +2.96 pp over the logits model (0.7592 → 0.7888) and ROC AUC +3.5 pp (0.838 → 0.873); precision and
   recall both rise, so this is a better model, not a shifted threshold. Larger than run-to-run noise is likely to be.
@@ -166,21 +177,28 @@ LR reductions after epochs 49, 58, 67, 76, 86, 94 (1e-3 → 1.56e-5); the best e
 | 6.25e-5 | 77–86 | 0.797 | 0.11 pp |
 | ≤ 3.1e-5 | 87–98 | 0.797 | 0.10 pp |
 
+**Analysis.**
+
 * Epochs 1–49 are identical to notebook 05 (same seed, deterministic ops), so the two runs differ only from the
   first LR reduction on; the first reduction fell exactly where the replay of the rule over the 05 history predicted.
 * Val noise over the last 50 epochs: 0.21 pp per epoch instead of 1.24 pp (6× lower); lowest val acc 0.777 instead
   of 0.728. Training is 27 epochs shorter (98 vs 125).
 * Accuracy is the same: test 0.7903 vs 0.7888 (+0.15 pp, 12 images), ROC AUC 0.868 vs 0.873. The lower best val
   loss of 05 (0.4227 vs 0.4304) was a single favourable epoch of a noisy curve; 06 settles at a stable value.
-* The model converges to val ≈ 0.797–0.798 with train acc at the same level (0.799): no overfitting, so ≈ 80 % looks
-  like the capacity limit of this architecture under this training. Further gains have to come from capacity
-  (width, head) or from distillation, not from optimization.
+* The model converges to val ≈ 0.797–0.798 with train acc at the same level (0.799): no overfitting, so ≈ 80 % is
+  what this exact architecture reaches by better optimization alone. Further gains have to come from architecture
+  changes (head, width) or from distillation, not from the training schedule.
 * Kept as part of the protocol for all following models (stable best epoch, reproducible comparisons, shorter runs).
 
 Files: `results/edgedcnet9_bn_rlr_96_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/student/`.
 
 ## VWW – test split (COCO minival, 8,059 images)
+
+Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
+√(0.79·0.21/8059) ≈ 0.45 pp (95 % interval ≈ ±0.9 pp). Differences between models below ~1 pp on the test split
+are therefore not conclusive from one run; the noise measure in the training sections is the mean absolute change of
+val accuracy between consecutive epochs. pp = percentage points (absolute difference of two percentages).
 
 Accuracy is the primary VWW metric; person = positive class. "Keras float32" = the trained Keras model evaluated
 in the training notebook (not a deployable file).
