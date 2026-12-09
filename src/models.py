@@ -52,7 +52,7 @@ EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
 
 
 def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, batchnorm=False,
-                     head='maxpool', name=None):
+                     head='maxpool', stem_filters=3, stem_pad=False, name=None):
     """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
 
     Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
@@ -71,6 +71,11 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
     head: 'maxpool' = original MaxPool2D(3x3) -> Dropout -> Flatten (at 96x96 the last map is 3x3, so this is a
             global max pool); 'gap' = modification: GlobalAveragePooling2D -> Dropout (no weights either way; the
             Dense layer has the same 48x2 + 2 parameters).
+    stem_filters: number of stem filters (original 3). More filters widen the stem output and the input of block 1
+            (its depthwise conv and the input side of its 1x1 conv); all later layers are unchanged.
+    stem_pad: modification: ZeroPadding2D(1) before the stem (valid conv), as in the blocks. 96x96 then gives a 48x48
+            stem output instead of 47x47 (the valid stem never covers the last row/column); from block 2 on the
+            sizes are the same (24, 12, 6, 3). No weights.
     """
     if output not in ('sigmoid', 'logits'):
         raise ValueError(output)
@@ -83,7 +88,9 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
 
     inp = keras.Input((input_size, input_size, 3), name='image')
     x = L.Rescaling(input_scale, name='scale_input')(inp)
-    x = L.Conv2D(3, 3, strides=2, padding='valid', use_bias=False, name='stem')(x)
+    if stem_pad:
+        x = L.ZeroPadding2D(name='stem_pad')(x)
+    x = L.Conv2D(stem_filters, 3, strides=2, padding='valid', use_bias=False, name='stem')(x)
     x = bn(x, 'stem_bn')
     for i, (s, c) in enumerate(zip(EDGEDCNET9_STRIDES, EDGEDCNET9_CHANNELS), 1):
         x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
