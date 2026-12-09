@@ -52,7 +52,7 @@ EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
 
 
 def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, batchnorm=False,
-                     head='maxpool', stem_filters=3, stem_pad=False, name=None):
+                     head='maxpool', stem_filters=3, stem_pad=False, channels=EDGEDCNET9_CHANNELS, name=None):
     """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
 
     Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
@@ -76,7 +76,11 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
     stem_pad: modification: ZeroPadding2D(1) before the stem (valid conv), as in the blocks. 96x96 then gives a 48x48
             stem output instead of 47x47 (the valid stem never covers the last row/column); from block 2 on the
             sizes are the same (24, 12, 6, 3). No weights.
+    channels: output channels of the 9 blocks' 1x1 convs (original 6,12,12,24,24,48,48,48,48). The Dense layer
+            gets channels[-1] inputs.
     """
+    if len(channels) != len(EDGEDCNET9_STRIDES):
+        raise ValueError(channels)
     if output not in ('sigmoid', 'logits'):
         raise ValueError(output)
     if head not in ('maxpool', 'gap'):
@@ -92,7 +96,7 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         x = L.ZeroPadding2D(name='stem_pad')(x)
     x = L.Conv2D(stem_filters, 3, strides=2, padding='valid', use_bias=False, name='stem')(x)
     x = bn(x, 'stem_bn')
-    for i, (s, c) in enumerate(zip(EDGEDCNET9_STRIDES, EDGEDCNET9_CHANNELS), 1):
+    for i, (s, c) in enumerate(zip(EDGEDCNET9_STRIDES, channels), 1):
         x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
         x = L.DepthwiseConv2D(3, strides=s, padding='valid', use_bias=False, name=f'b{i}_dw')(x)
         x = bn(x, f'b{i}_dw_bn')
