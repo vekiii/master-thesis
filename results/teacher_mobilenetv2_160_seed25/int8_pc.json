@@ -47,7 +47,17 @@
     },
     "roc_auc": 0.97601
   },
-  "vs_float32": null,
+  "vs_float32": {
+    "reference": "fp32_pc_outputs.csv",
+    "decision_agreement": 0.98039,
+    "flips": 158,
+    "float_correct_int8_wrong": 91,
+    "float_wrong_int8_correct": 67,
+    "accuracy_float32": 0.93386,
+    "accuracy_int8": 0.93088,
+    "accuracy_change_pp": -0.298,
+    "mcnemar_exact_p": 0.06694
+  },
   "timing_ms": {
     "load": {
       "mean": 0.8901,

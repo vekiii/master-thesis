@@ -343,6 +343,7 @@ in the training notebook (not a deployable file).
 | Model | Format | Where | Accuracy | Precision | Recall | F1 | Specificity | ROC AUC | TP / FP / TN / FN |
 |-------|--------|-------|---------:|----------:|-------:|---:|------------:|--------:|-------------------|
 | Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
+| Teacher MobileNetV2 1.0 @160 | FP32 `.tflite` | PC | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite`, calib v1 (500 random) | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
@@ -392,8 +393,8 @@ the largest-person size groups < 2 % / 2–10 % / > 10 % hold 15.3 / 39.7 / 44.9
 |-------|--------|-------------------:|------:|------:|-------|------:|
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | 166,576 | 100 % | 0.8170 | identical (0 flips) | 1.0 |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 | 79,832 | 97.93 % | 0.8147 | −0.22 pp; 126 flips (72 lost, 54 gained) | 0.13 |
-| Teacher MobileNetV2 @160 | FP32 | 8,882,396 | 100 % | not yet evaluated | – | – |
-| Teacher MobileNetV2 @160 | INT8 | 2,719,536 | 98.33 % | 0.9309 | −0.30 pp vs Keras float (aggregate; no per-image float outputs) | – |
+| Teacher MobileNetV2 @160 | FP32 | 8,882,396 | 100 % | 0.9339 | identical confusion matrix to Keras | – |
+| Teacher MobileNetV2 @160 | INT8 | 2,719,536 | 98.33 % | 0.9309 | −0.30 pp; 158 flips (91 lost, 67 gained) vs FP32 `.tflite` | 0.067 |
 | Teacher MobileNetV2 @160 | INT8, calib v1 | 2,719,536 | – | 0.9296 | −0.42 pp vs Keras float (aggregate) | – |
 
 Teacher INT8, calibration v1 (500 random train images, 50.8 % persons) vs the fixed set (1500, 50/50): 99.26 %
@@ -409,8 +410,17 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
   recall and specificity all move by ≤ 0.3 pp: no shift of the operating point.
 * The teacher loses 0.30 pp with the new calibration set (0.42 pp with the old one). The two calibrations differ by
   12 images on test (p = 0.25), i.e. within noise: with global min/max, 500 random or 1500 balanced images give
-  practically the same ranges. Per-image comparison of the teacher with its float model needs the FP32 `.tflite`
-  outputs (the training notebook 02 did not save per-image outputs).
+  practically the same ranges. The teacher's FP32 `.tflite` gives the Keras confusion matrix exactly, so it serves
+  as the per-image float reference (notebook 02 did not save per-image outputs).
+* The teacher's INT8 error is **systematic, the student's is not.** Teacher: 158 flips (2.0 %), 126 of them
+  person → no person and only 32 the other way; the INT8 logit difference (person − no person) is on average 0.26
+  lower than in FP32 (mean |Δ| 0.51), so recall falls by 1.6 pp (0.903 → 0.887) while specificity rises by 0.8 pp
+  (0.962 → 0.970): the quantized teacher is more conservative. McNemar p = 0.067 (borderline). Student: 61 vs 65
+  flips in the two directions, mean shift −0.04 (mean |Δ| 0.15), no change of operating point. A plausible cause is
+  the accumulation of rounding and clipping through the teacher's 52 convolutions and 10 residual additions (ADD requantization) and its much
+  wider activation ranges; a bias of this kind is what range-estimation methods other than global min/max (or bias
+  correction / QAT) should reduce, which makes the teacher a useful test case for the later calibration experiment.
+  For KD the teacher is used in float, so this does not affect distillation.
 * The calibration-image check is slightly pessimistic for the student (2.1 % flips there vs 1.6 % on test) and is
   in-sample (the ranges come from the same images); it is a conversion sanity check, the test split is the measure.
 * Size: INT8 is 2.1× smaller than FP32 for the student but 3.3× for the teacher. 37 k INT8 weights are ≈ 37 KB; the
@@ -444,6 +454,7 @@ the per-image values are means over the test images. PC values describe the lapt
 | Model | Format | Where | Kernels | Load | Data transfer | Preprocess | Inference | Inference (bench) | Postprocess | Arena (B) | Arena in |
 |-------|--------|-------|---------|-----:|--------------:|-----------:|----------:|------------------:|------------:|----------:|----------|
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ, calib v1 | PC | TFLite ref | – | – | – | – | – | – | – | – |
+| Teacher MobileNetV2 1.0 @160 | FP32 | PC | TFLite ref | 0.059 | 0.039 | 0.209 | 87.08 | – | 0.059 | – | – |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ | PC | TFLite ref | 0.890 | 0.021 | 0.211 | 93.38 | – | 0.062 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | PC | TFLite ref | 0.014 | 0.006 | 0.067 | 1.854 | – | 0.012 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | PC | TFLite ref | 0.050 | 0.004 | 0.071 | 2.181 | – | 0.014 | – | – |
