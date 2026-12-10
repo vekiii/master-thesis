@@ -366,7 +366,8 @@ INT8 PTQ: 500 calibration images (first 500 of train shard 000, random by constr
 input/output (input quantization scale 1, zero point −128, i.e. pixel − 128). `.tflite` size 2,719,536 B
 (2,655.8 KiB). PTQ costs 0.42 pp accuracy (0.9339 → 0.9296); the model becomes more conservative (recall
 0.903 → 0.886, specificity 0.962 → 0.969). PC: `tf.lite.Interpreter` with reference kernels, TF 2.21.0,
-Python 3.12.10, Intel i5-1235U. Files: `results/teacher_mobilenetv2_160_seed25/int8_pc{.json,_outputs.csv}`.
+Python 3.12.10, Intel i5-1235U. Files: `results/teacher_mobilenetv2_160_seed25/int8_calibv1_pc{.json,_outputs.csv}` (renamed from
+`int8_pc*` on 2026-12-10, when all models moved to the fixed 1500-image calibration set).
 
 ## Timing (ms per image)
 
