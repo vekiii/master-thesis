@@ -52,7 +52,8 @@ EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
 
 
 def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, batchnorm=False,
-                     head='maxpool', stem_filters=3, stem_pad=False, channels=EDGEDCNET9_CHANNELS, name=None):
+                     head='maxpool', stem_filters=3, stem_pad=False, channels=EDGEDCNET9_CHANNELS,
+                     strides=EDGEDCNET9_STRIDES, name=None):
     """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
 
     Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
@@ -69,8 +70,9 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
             convolution, so the deployed model gets one bias per conv output channel (+498 parameters) and no
             extra operations.
     head: 'maxpool' = original MaxPool2D(3x3) -> Dropout -> Flatten (at 96x96 the last map is 3x3, so this is a
-            global max pool); 'gap' = modification: GlobalAveragePooling2D -> Dropout (no weights either way; the
-            Dense layer has the same 48x2 + 2 parameters).
+            global max pool); 'gap' = modification: GlobalAveragePooling2D -> Dropout; 'gmp' = GlobalMaxPooling2D ->
+            Dropout (same as 'maxpool' when the last map is 3x3, but independent of its size). No weights in any of
+            them; the Dense layer has channels[-1] x 2 + 2 parameters.
     stem_filters: number of stem filters (original 3). More filters widen the stem output and the input of block 1
             (its depthwise conv and the input side of its 1x1 conv); all later layers are unchanged.
     stem_pad: modification: ZeroPadding2D(1) before the stem (valid conv), as in the blocks. 96x96 then gives a 48x48
@@ -78,12 +80,14 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
             sizes are the same (24, 12, 6, 3). No weights.
     channels: output channels of the 9 blocks' 1x1 convs (original 6,12,12,24,24,48,48,48,48). The Dense layer
             gets channels[-1] inputs.
+    strides: strides of the 9 blocks' depthwise convs (original 1,2,1,2,1,2,1,2,1). Changing a 2 to 1 keeps a higher
+            internal resolution from that block on (no weights change).
     """
-    if len(channels) != len(EDGEDCNET9_STRIDES):
-        raise ValueError(channels)
+    if len(channels) != len(strides):
+        raise ValueError((channels, strides))
     if output not in ('sigmoid', 'logits'):
         raise ValueError(output)
-    if head not in ('maxpool', 'gap'):
+    if head not in ('maxpool', 'gap', 'gmp'):
         raise ValueError(head)
     L = keras.layers
 
@@ -96,7 +100,7 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         x = L.ZeroPadding2D(name='stem_pad')(x)
     x = L.Conv2D(stem_filters, 3, strides=2, padding='valid', use_bias=False, name='stem')(x)
     x = bn(x, 'stem_bn')
-    for i, (s, c) in enumerate(zip(EDGEDCNET9_STRIDES, channels), 1):
+    for i, (s, c) in enumerate(zip(strides, channels), 1):
         x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
         x = L.DepthwiseConv2D(3, strides=s, padding='valid', use_bias=False, name=f'b{i}_dw')(x)
         x = bn(x, f'b{i}_dw_bn')
@@ -109,7 +113,7 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         x = L.Dropout(dropout, name='dropout')(x)
         x = L.Flatten(name='flatten')(x)
     else:
-        x = L.GlobalAveragePooling2D(name='gap')(x)
+        x = (L.GlobalAveragePooling2D(name='gap') if head == 'gap' else L.GlobalMaxPooling2D(name='gmp'))(x)
         x = L.Dropout(dropout, name='dropout')(x)
     out = L.Dense(2, activation='sigmoid' if output == 'sigmoid' else None, dtype='float32',
                   name='probs' if output == 'sigmoid' else 'logits')(x)

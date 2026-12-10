@@ -64,6 +64,7 @@ MyDrive/master_rad/
 | 07 | [07_train_edgedcnet9_bn_rlr_gap.ipynb](notebooks/07_train_edgedcnet9_bn_rlr_gap.ipynb) | T4 GPU | 06 + GlobalAveragePooling2D head instead of MaxPool2D(3×3) (worse; 06 stays the base) |
 | 08 | [08_train_edgedcnet9_bn_rlr_stem8.ipynb](notebooks/08_train_edgedcnet9_bn_rlr_stem8.ipynb) | T4 GPU | 06 + stem with 8 filters (was 3) and ZeroPadding2D(1) before it |
 | 09 | [09_train_edgedcnet9_bn_rlr_stem8_ch128.ipynb](notebooks/09_train_edgedcnet9_bn_rlr_stem8_ch128.ipynb) | T4 GPU | 08 + block channels doubled at every downsampling: 8,16,16,32,32,64,64,128,128 |
+| 10 | [10_train_edgedcnet9_bn_rlr_stem8_ch128_res6.ipynb](notebooks/10_train_edgedcnet9_bn_rlr_stem8_ch128_res6.ipynb) | T4 GPU | 09 + block 8 stride 1 (last map 6×6 instead of 3×3) + GlobalMaxPooling2D head |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
