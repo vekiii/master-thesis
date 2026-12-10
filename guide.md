@@ -1,0 +1,146 @@
+# Guide: how to run every part of the project
+
+This is the general how-to: where things live, how Colab, Google Drive, GitHub and the laptop work together,
+how each notebook is run, and the commands for conversion, evaluation and the ESP32-S3.
+Laptop commands run in **PowerShell from the project root** (`D:\New folder\master_rad\project`); quote paths
+with spaces.
+
+## 1. Where things live
+
+| What | Where | How it gets there |
+|------|-------|-------------------|
+| Code (`src/`, `scripts/`, `notebooks/`, `firmware/`), results (`results/`, `results.md`), calibration id list | Git repository: local `D:\New folder\master_rad\project`, GitHub `vekiii/master-thesis` (public, branch `main`) | edited locally, **committed and pushed by hand** |
+| Datasets, trained models, `.tflite` files, training results, checkpoints | Google Drive `MyDrive/master_rad/` (on the laptop: `G:\My Drive\master_rad\`, Google Drive for desktop, streaming) | written by the Colab notebooks and the laptop scripts |
+| Colab notebooks with their outputs | Drive `MyDrive/Colab Notebooks/` (laptop: `G:\My Drive\Colab Notebooks\`) | Colab saves the opened notebook there automatically |
+| Local evaluation cache (test arrays, calibration set) | `D:\New folder\master_rad\cache\` (outside the repository) | `scripts/prepare_eval_data.py` |
+| Python environment | `D:\New folder\master_rad\.venv` (Python 3.12, TF 2.21, tf_keras 2.21, tfmot 0.8.1) | created once |
+| ESP-IDF v5.5.6 | `D:\Espressif` | offline installer |
+
+The project folder is **not** synced with Drive (Drive and `.git` do not mix). Code reaches Colab through GitHub;
+data and models reach the laptop through Drive.
+
+Drive layout (`MyDrive/master_rad/`):
+
+```
+data/vww_160/         train/ val/ test/ TFRecord shards (160×160 JPEG), vww_metadata.csv.gz   (notebook 01)
+data/vww_96/          x_/y_/id_{train,val,test}.npy (96×96 raw uint8), vww_metadata.csv.gz    (notebook 01b)
+models/teacher/       teacher .keras (+ .weights.h5), later its _int8 / _fp32 .tflite
+models/student/       one .keras (+ .weights.h5) per student run, later its _int8 / _fp32 .tflite
+results/<run>/        training.json, training_history.csv, training_curves.png, test_outputs_float32.csv
+checkpoints/<run>/    resumable training state (may be deleted once the run has finished)
+```
+
+## 2. Colab and Drive workflow
+
+1. **Push first** when `src/` (or anything a notebook imports) changed: notebooks from 02 on run
+   `git clone` of the public repository in their first cells to import `src/`. Notebooks 01 and 01b do not
+   need the repository.
+2. Colab: *File → Upload notebook* → pick the notebook from the local `notebooks/` folder (the repository copy
+   is the source of truth; do not edit notebooks in Colab).
+3. *Runtime → Change runtime type*: **CPU** for 01 and 01b (no GPU quota wasted), **T4 GPU** for training.
+4. *Runtime → Run all*. The first cells mount Drive (allow access), install `tf_keras`, clone the repository.
+5. **Interrupted session** (time limit, disconnect, no GPU credits): open the notebook again and *Run all*.
+   Training resumes from the last checkpoint on Drive (written every 2 epochs and at the end of each phase,
+   including optimizer state, LR schedule and early-stopping state); a finished phase is not trained again.
+   If *Run all* says TensorFlow is already imported: *Runtime → Restart session*, then *Run all*.
+6. **When it has finished**, tell Claude. It reads the outputs from the notebook copy in
+   `G:\My Drive\Colab Notebooks\` and the files in `G:\My Drive\master_rad\results\<run>\`, copies them to
+   `results/<run>/`, writes `results.md` and the analysis.
+7. Every training configuration is its own notebook with its own `RUN_NAME`, so runs never overwrite each other.
+   To re-run a finished training from scratch, delete `checkpoints/<run>/` on Drive.
+
+## 3. Notebooks
+
+| # | Runtime | Needs | What it does / writes |
+|---|---------|-------|-----------------------|
+| 01 `01_prepare_vww` | CPU, ~30–60 min | nothing (downloads COCO 2014, ~20 GB, to the Colab VM) | VWW labels and splits, 160×160 JPEG TFRecords + `vww_metadata.csv.gz` → `data/vww_160/` (~1.5 GB). Run once. |
+| 01b `01b_prepare_vww_96` | CPU, ~25–35 min | 01 (`vww_metadata.csv.gz`) | the same images resized from the COCO originals to 96×96, raw uint8 `.npy` → `data/vww_96/` (~3.4 GB). Run once. |
+| 02 `02_train_teacher` | T4 GPU | 01, push | teacher MobileNetV2 α=1.0 @160, two phases (frozen backbone, then fine-tuning) → `models/teacher/`, `results/teacher_mobilenetv2_160_seed25/` |
+| 03–10 `NN_train_edgedcnet9_*` | T4 GPU, ~40–60 min each | 01b, push | one student configuration each (see the README table); 96×96 arrays held in RAM → `models/student/<run>.keras`, `results/<run>/` |
+
+Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
+configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
+
+## 4. Laptop: once per terminal
+
+```powershell
+$py = "D:\New folder\master_rad\.venv\Scripts\python.exe"
+$students = "G:/My Drive/master_rad/models/student"
+$teacher  = "G:/My Drive/master_rad/models/teacher/teacher_mobilenetv2_160_seed25.keras"
+```
+
+These variables exist only in the terminal where they were set. Alternative: activate the venv once
+(`& "D:\New folder\master_rad\.venv\Scripts\Activate.ps1"`) and use plain `python` instead of `& $py`.
+
+## 5. Local evaluation cache (once)
+
+```powershell
+& $py scripts/prepare_eval_data.py 160 96                 # test split + calibration set, both resolutions
+& $py scripts/prepare_eval_data.py 160 96 --calib-only    # only rebuild the calibration set
+```
+
+Writes `D:\New folder\master_rad\cache\vww_96\` and `vww_160\` (x/y/id_test.npy, x/y/id_calib.npy).
+Calibration set: 1500 train images, 750 with a person and 750 without, the same for every model and both
+resolutions. Its id list is drawn on the first run and stored in `calibration/vww_calib_1500.csv` (commit it).
+The first run reads all 64 160×160 train shards and `x_train.npy` (~2.9 GB) from Drive, so it is slow; it prints
+one progress line per shard / per 100 images.
+
+## 6. Conversion to .tflite (INT8 + FP32)
+
+```powershell
+& $py scripts/convert_tflite.py "$students/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25.keras"
+& $py scripts/convert_tflite.py "$students/<run1>.keras" "$students/<run2>.keras" $teacher
+& $py scripts/convert_tflite.py "$students/<run>.keras" --formats int8      # only one format
+```
+
+Writes `<model>_int8.tflite` and `<model>_fp32.tflite` (+ `.json` each) next to the Keras model on Drive.
+Check the printed `calib_check` (Keras vs .tflite on the calibration images) for a warning.
+
+## 7. Evaluation on the laptop (Python TFLite interpreter)
+
+```powershell
+& $py scripts/eval_tflite.py "$students/<run>_int8.tflite" --limit 50    # smoke test: nothing is saved
+& $py scripts/eval_tflite.py "$students/<run>_int8.tflite"               # full test split -> results/<run>/int8_pc.json
+& $py scripts/eval_tflite.py "$students/<run>_fp32.tflite"               # -> results/<run>/fp32_pc.json
+```
+
+Full runs also write `<artifact>_pc_outputs.csv` (per image) and, when `test_outputs_float32.csv` exists,
+the image-by-image comparison with the Keras float model (`vs_float32` in the JSON).
+Default kernels: TFLite reference kernels (closest to TFLM); `--optimized-kernels` for the optimized ones.
+
+## 8. ESP32-S3
+
+### 8a. Build the firmware (only after changes in `firmware/`)
+
+In the "ESP-IDF 5.5 PowerShell" (or in a normal PowerShell after
+`. "D:\Espressif\Initialize-Idf.ps1" -IdfId esp-idf-196c8e044634f2ee4a638cc04a937dc1`):
+
+```powershell
+cd firmware
+idf.py -B build     -D SDKCONFIG=build/sdkconfig build                                                          # ESP-NN
+idf.py -B build_ref -D SDKCONFIG=build_ref/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ref" build   # TFLM reference kernels
+cd ..
+```
+
+### 8b. Run models on the board (board on the "COM" USB-C port, COM3)
+
+```powershell
+& $py scripts/mcu_run.py --flash-firmware espnn                         # or: ref (write that firmware build)
+& $py scripts/mcu_run.py "$students/<run>_int8.tflite" --limit 50       # smoke test: nothing is saved
+& $py scripts/mcu_run.py "$students/<run>_int8.tflite"                  # full test -> results/<run>/int8_mcu_espnn.json
+& $py scripts/mcu_run.py "$students/<run>_int8.tflite" --bench-only     # latency and RAM only
+& $py scripts/mcu_run.py "$students/<run>_int8.tflite" --arena psram    # force the arena into PSRAM (auto|internal|psram)
+```
+
+Run the PC evaluation (section 7) first: the board outputs are compared with `<artifact>_pc_outputs.csv`.
+The model is written to the board only when it differs from the one already there.
+FP32 models do not run on the board yet (the firmware accepts int8 inputs only).
+To restore the professor's original firmware: `esptool write-flash 0 "D:\New folder\master_rad\esp32_backup\camera_test_full_flash_16MB.bin"`.
+
+## 9. Order for a new model
+
+1. Push if needed, train in Colab (sections 2–3), tell Claude when it has finished.
+2. `convert_tflite.py` (section 6).
+3. `eval_tflite.py --limit 50`, then the full run, for `_int8` and `_fp32` (section 7).
+4. `mcu_run.py --limit 50`, then the full run, with the `espnn` and the `ref` firmware (section 8b).
+5. Commit the new files in `results/<run>/` and `results.md`, and push.

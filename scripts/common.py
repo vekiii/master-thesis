@@ -13,17 +13,23 @@ DRIVE = Path(os.environ.get('MASTER_RAD_DRIVE', r'G:\My Drive\master_rad'))     
 CACHE = Path(os.environ.get('MASTER_RAD_CACHE', PROJECT.parent / 'cache'))       # local, outside the repo
 RESULTS = PROJECT / 'results'
 
-N_CALIB = 500                 # representative images for INT8 calibration (first 500 of train shard 000 = random)
-CALIB_SHARD = 'train/train-000-of-064.tfrecord'
+# INT8 calibration set (decided 2026-12-10): one fixed set for every model, 1500 training images drawn at random from
+# the whole train split (not val/test), 750 with a person and 750 without; the same image_ids for 96 and 160.
+# The list is kept in the repository (CALIB_LIST) so the set can be rebuilt exactly.
+CALIB_PER_CLASS = 750
+CALIB_SEED = 42
+CALIB_LIST = PROJECT / 'calibration' / 'vww_calib_1500.csv'
+METADATA = DRIVE / 'data' / 'vww_96' / 'vww_metadata.csv.gz'
 
 
 def run_and_artifact(stem):
     """'teacher_mobilenetv2_160_seed25_int8' -> ('teacher_mobilenetv2_160_seed25', 'int8').
 
     Results of one trained model live in results/<run>/ (training.json, training_history.csv, training_curves.png,
-    <artifact>_pc.json, <artifact>_mcu_<variant>.json, ...); <artifact> names the deployed file (int8, later e.g.
-    int8_pruned50) and is everything from '_int8' on."""
-    i = stem.find('_int8')
+    <artifact>_pc.json, <artifact>_mcu_<variant>.json, ...); <artifact> names the deployed file (int8 or fp32, later
+    e.g. int8_pruned50) and is everything from '_int8' / '_fp32' on."""
+    hits = [i for i in (stem.find('_int8'), stem.find('_fp32')) if i > 0]
+    i = min(hits) if hits else -1
     return (stem[:i], stem[i + 1:]) if i > 0 else (stem, 'model')
 
 

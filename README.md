@@ -23,11 +23,13 @@ project/
 
 ### Laptop scripts (project venv, run from the project root)
 
+Step-by-step commands for every part of the project: [guide.md](guide.md).
+
 | Script | Purpose |
 |--------|---------|
-| `scripts/prepare_eval_data.py 160 [96]` | once: local cache (`../cache/`) with the test split as uint8 arrays sorted by image_id and the 500-image calibration set |
-| `scripts/convert_int8.py <model.keras>` | PTQ to a fully INT8 `.tflite` (int8 input/output) next to the Keras model |
-| `scripts/eval_tflite.py <model.tflite> [--limit 50]` | Python TFLite interpreter on the test split → `results/<run>/<artifact>_pc.json` + per-image outputs and stage times |
+| `scripts/prepare_eval_data.py 160 96 [--calib-only]` | once: local cache (`../cache/`) with the test split as uint8 arrays sorted by image_id and the fixed calibration set (1500 train images, 750 person / 750 no person; id list in `calibration/vww_calib_1500.csv`) |
+| `scripts/convert_tflite.py <model.keras> ...` | `.tflite` next to the Keras model: fully INT8 PTQ (int8 input/output, fixed 1500-image calibration set) and unquantized FP32 |
+| `scripts/eval_tflite.py <model.tflite> [--limit 50]` | Python TFLite interpreter (INT8 or FP32) on the test split → `results/<run>/<artifact>_pc.json` + per-image outputs and stage times |
 | `scripts/mcu_run.py <model.tflite> [--limit 50]` | same test images on the ESP32-S3 → `results/<run>/<artifact>_mcu_<espnn\|ref>.json`: per-stage times, bench latency, RAM, output match with the PC |
 
 Data and trained models live on Google Drive, not in the repository:

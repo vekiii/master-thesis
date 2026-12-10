@@ -1,8 +1,9 @@
-"""Full-integer (INT8) TFLite conversion and evaluation in the TFLite interpreter.
+"""TFLite conversion (full-integer INT8, or unquantized FP32) and evaluation in the TFLite interpreter.
 
-Conventions: models take raw pixels (float32 in [0, 255]) and output 2 logits. After conversion the input and output
-tensors are int8. With a calibration set that spans the full pixel range the input quantization is exactly
-scale = 1, zero_point = -128, i.e. q = pixel - 128 (checked by `input_is_pixel_minus_128`).
+Conventions: models take raw pixels (float32 in [0, 255]) and output 2 logits. After INT8 conversion the input and
+output tensors are int8. With a calibration set that spans the full pixel range the input quantization is exactly
+scale = 1, zero_point = -128, i.e. q = pixel - 128 (checked by `input_is_pixel_minus_128`). An FP32 model takes the
+raw pixels as float32 and returns float32 logits; the helpers below handle both.
 """
 import json
 
@@ -35,6 +36,20 @@ def convert_int8(model, calib_images):
     return conv.convert()
 
 
+def convert_float32(model):
+    """Converts a Keras model to an unquantized FP32 .tflite (float32 weights, activations, input and output),
+    batch size fixed to 1. BatchNorm is still folded into the convolutions. Returns the flatbuffer bytes."""
+    shape = [1] + list(model.input_shape[1:])
+
+    @tf.function(input_signature=[tf.TensorSpec(shape, tf.float32)])
+    def serve(x):
+        return model(x, training=False)
+
+    conv = tf.lite.TFLiteConverter.from_concrete_functions([serve.get_concrete_function()], model)
+    conv.target_spec.supported_ops = [tf.lite.OpsSet.TFLITE_BUILTINS]
+    return conv.convert()
+
+
 def make_interpreter(tflite_path_or_bytes, reference_kernels=False):
     """TFLite interpreter. reference_kernels=True uses the slow reference kernels (closest to TFLM)."""
     kw = {}
@@ -63,9 +78,16 @@ def input_is_pixel_minus_128(d):
     return d['input_dtype'] == 'int8' and d['input_scale'] == 1.0 and d['input_zero_point'] == -128
 
 
+def is_float(d, which='input'):
+    return d[f'{which}_dtype'] == 'float32'
+
+
 def input_lut(d):
-    """uint8 pixel -> int8 input value, for all 256 pixel values. Rounding half away from zero (as TFLite's
-    Quantize op and the MCU firmware do), so PC and MCU get bit-identical input tensors."""
+    """uint8 pixel -> input tensor value, for all 256 pixel values. INT8 model: rounding half away from zero (as
+    TFLite's Quantize op and the MCU firmware do), so PC and MCU get bit-identical input tensors. FP32 model: the
+    pixel value itself as float32."""
+    if is_float(d):
+        return np.arange(256, dtype=np.float32)
     p = np.arange(256, dtype=np.float64)
     q = np.floor(p / d['input_scale'] + 0.5) + d['input_zero_point']
     return np.clip(q, -128, 127).astype(np.int8)
@@ -77,11 +99,13 @@ def quantize_input(x_uint8, d):
 
 
 def dequantize_output(q, d):
+    if is_float(d, 'output'):
+        return np.asarray(q, np.float32)
     return (np.asarray(q, np.float32) - d['output_zero_point']) * d['output_scale']
 
 
 def postprocess(q, d):
-    """int8 outputs of one image -> (predicted class, its softmax probability). Ties go to the higher class index
+    """Outputs of one image (int8, or float32 for an FP32 model) -> (predicted class, its softmax probability). Ties go to the higher class index
     (for 2 classes: person if p(person) >= 0.5), same rule as metrics.binary_metrics and the firmware."""
     z = dequantize_output(q, d).astype(np.float64)
     e = np.exp(z - z.max())
@@ -98,14 +122,15 @@ def run_timed(interp, x_uint8, d, progress_every=0):
 
     Stages: load (read the raw image, x may be memory-mapped from disk), preprocess (uint8 -> int8 tensor),
     input_copy (set_tensor), invoke (pure inference), output_copy (get_tensor), postprocess (dequantize, softmax,
-    decision), write (store the result). Returns (int8 outputs (N, C), predictions (N,), times_ns {stage: (N,)}).
+    decision), write (store the result). Returns (outputs (N, C): int8, or float32 for an FP32 model, predictions
+    (N,), times_ns {stage: (N,)}).
     """
     import time
     clock = time.perf_counter_ns
     i_idx, o_idx = interp.get_input_details()[0]['index'], interp.get_output_details()[0]['index']
     lut = input_lut(d)
     n_img, n_out = len(x_uint8), d['output_shape'][-1]
-    out = np.empty((n_img, n_out), np.int8)
+    out = np.empty((n_img, n_out), np.float32 if is_float(d, 'output') else np.int8)
     pred = np.empty(n_img, np.int8)
     t = {s: np.empty(n_img, np.int64) for s in TIMING_STAGES}
     for n in range(n_img):
