@@ -343,7 +343,8 @@ in the training notebook (not a deployable file).
 | Model | Format | Where | Accuracy | Precision | Recall | F1 | Specificity | ROC AUC | TP / FP / TN / FN |
 |-------|--------|-------|---------:|----------:|-------:|---:|------------:|--------:|-------------------|
 | Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
-| Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite`, calib v1 (500 random) | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
 | EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
 | EdgeDCNet9 logits + BN @96 | Keras float32 | Colab T4 | 0.7888 | 0.7990 | 0.7376 | 0.7671 | 0.8345 | 0.8731 | 2803 / 705 / 3554 / 997 |
@@ -351,6 +352,8 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + GAP @96 | Keras float32 | Colab T4 | 0.7767 | 0.7885 | 0.7192 | 0.7523 | 0.8279 | 0.8614 | 2733 / 733 / 3526 / 1067 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded) @96 | Keras float32 | Colab T4 | 0.8054 | 0.8095 | 0.7682 | 0.7883 | 0.8387 | 0.8858 | 2919 / 687 / 3572 / 881 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | Keras float32 | Colab T4 | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | FP32 `.tflite` | PC | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | INT8 PTQ `.tflite` | PC | 0.8147 | 0.8316 | 0.7613 | 0.7949 | 0.8624 | 0.8925 | 2893 / 586 / 3673 / 907 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
@@ -359,7 +362,7 @@ GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR pla
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
 F1 0.8047, ROC AUC 0.9011.
 
-Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
+Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
 
 INT8 PTQ: 500 calibration images (first 500 of train shard 000, random by construction), full-integer with int8
@@ -368,6 +371,61 @@ input/output (input quantization scale 1, zero point −128, i.e. pixel − 128)
 0.903 → 0.886, specificity 0.962 → 0.969). PC: `tf.lite.Interpreter` with reference kernels, TF 2.21.0,
 Python 3.12.10, Intel i5-1235U. Files: `results/teacher_mobilenetv2_160_seed25/int8_calibv1_pc{.json,_outputs.csv}` (renamed from
 `int8_pc*` on 2026-12-10, when all models moved to the fixed 1500-image calibration set).
+
+### Conversion to `.tflite`: FP32 and INT8 PTQ (2026-12-10)
+
+`scripts/convert_tflite.py`, TF 2.21.0 TFLite converter on the laptop. Every model gets two files:
+
+* **FP32**: the unquantized model (BN folded), float32 input (raw pixels 0–255) and float32 logits.
+* **INT8**: full-integer post-training quantization; int8 input (scale 1, zero point −128, i.e. pixel − 128) and int8
+  output; weights symmetric per channel, activations asymmetric per tensor with the converter's only range
+  estimator (global min/max over the calibration images).
+
+**Calibration set** (one fixed set for all models from now on): 1500 images drawn at random (seed 42) from the whole
+train split (not val/test), 750 person + 750 no-person, the same image IDs at 96 and 160
+(`calibration/vww_calib_1500.csv`). Apart from the forced class balance it matches the train split: 73 % COCO
+train2014 (train split 72 %), 11.1 % of the no-person images contain a person below the 0.5 % threshold (12.1 %), and
+the largest-person size groups < 2 % / 2–10 % / > 10 % hold 15.3 / 39.7 / 44.9 % of the person images
+(15.1 / 39.5 / 45.4 %). No overlap with the test split.
+
+| Model | Format | `.tflite` size (B) | Keras vs `.tflite` decisions, calibration images | Test acc. | vs float (test, per image) | McNemar exact p |
+|-------|--------|-------------------:|------:|------:|-------|------:|
+| EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | 166,576 | 100 % | 0.8170 | identical (0 flips) | 1.0 |
+| EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 | 79,832 | 97.93 % | 0.8147 | −0.22 pp; 126 flips (72 lost, 54 gained) | 0.13 |
+| Teacher MobileNetV2 @160 | FP32 | 8,882,396 | 100 % | not yet evaluated | – | – |
+| Teacher MobileNetV2 @160 | INT8 | 2,719,536 | 98.33 % | 0.9309 | −0.30 pp vs Keras float (aggregate; no per-image float outputs) | – |
+| Teacher MobileNetV2 @160 | INT8, calib v1 | 2,719,536 | – | 0.9296 | −0.42 pp vs Keras float (aggregate) | – |
+
+Teacher INT8, calibration v1 (500 random train images, 50.8 % persons) vs the fixed set (1500, 50/50): 99.26 %
+equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact p = 0.25.
+
+**Analysis.**
+
+* The FP32 files are exact: same decisions as Keras on all 1500 calibration images (max |Δ P(person)| 2·10⁻⁶ for the
+  student, 8·10⁻⁶ for the teacher) and, for the student, the identical confusion matrix on the test split. BN folding
+  and conversion change nothing; the FP32 `.tflite` is the deployable reference of the trained model.
+* PTQ costs the student 0.22 pp (0.8170 → 0.8147, ROC AUC 0.8934 → 0.8925). 1.6 % of the test decisions flip, in
+  both directions (72 lost, 54 gained); McNemar p = 0.13, so the loss is not statistically significant. Precision,
+  recall and specificity all move by ≤ 0.3 pp: no shift of the operating point.
+* The teacher loses 0.30 pp with the new calibration set (0.42 pp with the old one). The two calibrations differ by
+  12 images on test (p = 0.25), i.e. within noise: with global min/max, 500 random or 1500 balanced images give
+  practically the same ranges. Per-image comparison of the teacher with its float model needs the FP32 `.tflite`
+  outputs (the training notebook 02 did not save per-image outputs).
+* The calibration-image check is slightly pessimistic for the student (2.1 % flips there vs 1.6 % on test) and is
+  in-sample (the ranges come from the same images); it is a conversion sanity check, the test split is the measure.
+* Size: INT8 is 2.1× smaller than FP32 for the student but 3.3× for the teacher. 37 k INT8 weights are ≈ 37 KB; the
+  rest of the 78 KiB file is constant overhead that quantization does not shrink (int32 biases, per-channel scales
+  and zero points, quantization parameters of every activation tensor, graph structure). For comparison, the
+  author's EdgeDCNet9Q (~11 k parameters) is 36.2 KB.
+* Ops: student `PAD, CONV_2D, DEPTHWISE_CONV_2D, MAX_POOL_2D, FULLY_CONNECTED, MUL` (MUL = the input
+  Rescaling(1/255); the Flatten reshape is removed by the converter); teacher also `ADD` and `MEAN`. All are
+  registered in the firmware.
+* PC timing (reference kernels, i5-1235U) describes the laptop only: the student's INT8 `Invoke` (2.18 ms) is even
+  slower than FP32 (1.85 ms), because the x86 reference kernels are not optimized for integer arithmetic. Latency
+  for the thesis is measured on the ESP32-S3.
+
+Files: `results/<run>/{int8,fp32}_pc{.json,_outputs.csv}`; `.tflite` and conversion JSONs on Drive next to the Keras
+models.
 
 ## Timing (ms per image)
 
@@ -385,7 +443,12 @@ the per-image values are means over the test images. PC values describe the lapt
 
 | Model | Format | Where | Kernels | Load | Data transfer | Preprocess | Inference | Inference (bench) | Postprocess | Arena (B) | Arena in |
 |-------|--------|-------|---------|-----:|--------------:|-----------:|----------:|------------------:|------------:|----------:|----------|
-| Teacher MobileNetV2 1.0 @160 | INT8 PTQ | PC | TFLite ref | – | – | – | – | – | – | – | – |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ, calib v1 | PC | TFLite ref | – | – | – | – | – | – | – | – |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ | PC | TFLite ref | 0.890 | 0.021 | 0.211 | 93.38 | – | 0.062 | – | – |
+| EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | PC | TFLite ref | 0.014 | 0.006 | 0.067 | 1.854 | – | 0.012 | – | – |
+| EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | PC | TFLite ref | 0.050 | 0.004 | 0.071 | 2.181 | – | 0.014 | – | – |
 
-The INT8 teacher PC run above was made before the per-stage timing existed (189 ms/image in total, all stages
-together); its stage split is not measured.
+The INT8 teacher PC run with calibration v1 was made before the per-stage timing existed (189 ms/image in total, all
+stages together, under other load); its stage split is not measured. PC: data transfer = copy into and out of the
+interpreter; load = reading the image from the cached array (the teacher's 160×160 array is memory-mapped, hence the
+occasional disk reads). Means over the 8,059 test images.

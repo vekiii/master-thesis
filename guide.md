@@ -104,8 +104,9 @@ Check the printed `calib_check` (Keras vs .tflite on the calibration images) for
 & $py scripts/eval_tflite.py "$students/<run>_fp32.tflite"               # -> results/<run>/fp32_pc.json
 ```
 
-Full runs also write `<artifact>_pc_outputs.csv` (per image) and, when `test_outputs_float32.csv` exists,
-the image-by-image comparison with the Keras float model (`vs_float32` in the JSON).
+Full runs also write `<artifact>_pc_outputs.csv` (per image) and the image-by-image comparison with the float
+model (`vs_float32` in the JSON): against the Keras model's `test_outputs_float32.csv` (notebooks 07+), otherwise
+(teacher, 03–06) an INT8 model is compared with `fp32_pc_outputs.csv`, so **evaluate the FP32 file first** there.
 Default kernels: TFLite reference kernels (closest to TFLM); `--optimized-kernels` for the optimized ones.
 
 ## 8. ESP32-S3

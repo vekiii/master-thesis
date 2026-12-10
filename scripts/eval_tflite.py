@@ -33,20 +33,26 @@ def model_output_type(run_dir):
     return json.loads(p.read_text()).get('config', {}).get('output', 'logits') if p.exists() else 'logits'
 
 
-def compare_with_float(run_dir, ids, y, pred):
-    """Image-by-image comparison of the INT8 decisions with the float32 model's (test_outputs_float32.csv)."""
+def compare_with_float(run_dir, ids, y, pred, artifact):
+    """Image-by-image comparison of the decisions with the float32 model's.
+
+    Reference: test_outputs_float32.csv (Keras model, saved by the training notebook). If it does not exist (teacher,
+    notebooks before 07), an INT8 model is compared with the FP32 .tflite outputs (fp32_pc_outputs.csv), if evaluated.
+    """
     import pandas as pd
     from scipy.stats import binomtest
     p = run_dir / 'test_outputs_float32.csv'
+    if not p.exists() and artifact.startswith('int8'):
+        p = run_dir / 'fp32_pc_outputs.csv'
     if not p.exists():
         return None
     f = pd.read_csv(p)
     assert np.array_equal(f['image_id'].to_numpy(), ids) and np.array_equal(f['label'].to_numpy(), y), \
-        'test order mismatch with test_outputs_float32.csv'
+        f'test order mismatch with {p.name}'
     pf, pq, y = f['pred'].to_numpy(), np.asarray(pred, int), np.asarray(y, int)
     ok_f, ok_q = pf == y, pq == y
     b, c = int((ok_f & ~ok_q).sum()), int((~ok_f & ok_q).sum())      # float right only / INT8 right only
-    return {'decision_agreement': round(float(np.mean(pf == pq)), 5), 'flips': int((pf != pq).sum()),
+    return {'reference': p.name, 'decision_agreement': round(float(np.mean(pf == pq)), 5), 'flips': int((pf != pq).sum()),
             'float_correct_int8_wrong': b, 'float_wrong_int8_correct': c,
             'accuracy_float32': round(float(ok_f.mean()), 5), 'accuracy_int8': round(float(ok_q.mean()), 5),
             'accuracy_change_pp': round(100 * float(ok_q.mean() - ok_f.mean()), 3),
@@ -87,9 +93,9 @@ def main():
         print('smoke test only: nothing saved')
         return
 
-    vs_float = compare_with_float(out_dir, ids, y, pred)
+    vs_float = compare_with_float(out_dir, ids, y, pred, artifact)
     if vs_float:
-        print('INT8 vs float32:', vs_float)
+        print('vs float32:', vs_float)
     with open(out_dir / f'{artifact}_pc_outputs.csv', 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['image_id', 'label', 'q0', 'q1', 'pred'] + [f'{s}_us' for s in tu.TIMING_STAGES])
