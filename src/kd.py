@@ -11,6 +11,8 @@ Stored arrays (rows in the order of vww_96 id_train.npy, i.e. sorted by image_id
   logits.npy        (N, K, 2) float32   teacher logits of every view
   logits_clean.npy  (N, 2)    float32   teacher logits of the unaugmented image
   image_id.npy      (N,)                image ids (= id_train.npy)
+  val_logits_clean.npy (N_val, 2)       teacher logits of the unaugmented val images, rows in id_val.npy order
+                                        (computed once by notebook 12b, `split_logits`), for the val KD loss
 """
 import os
 import time
@@ -131,6 +133,39 @@ def load_targets(kd_dir, id_train):
     return params, logits
 
 
+def split_logits(teacher, split_dir, id_index, labels_index, size=160, batch_size=256):
+    """Teacher logits of the unaugmented images of one split (all TFRecord shards in split_dir), returned in the row
+    order of id_index (sorted image ids of the 96x96 split); labels are checked against labels_index."""
+    import glob
+    clean_fn, _ = teacher_functions(teacher)
+    out = np.full((len(id_index), 2), np.nan, np.float32)
+    for path in sorted(glob.glob(os.path.join(split_dir, '*.tfrecord'))):
+        for x, y, ids in shard_dataset(path, size, batch_size):
+            ids = ids.numpy()
+            rows = np.searchsorted(id_index, ids)
+            if np.any(rows >= len(id_index)) or np.any(id_index[np.minimum(rows, len(id_index) - 1)] != ids):
+                raise ValueError(f'{os.path.basename(path)}: image ids not in the split')
+            if np.any(labels_index[rows] != y.numpy()):
+                raise ValueError(f'{os.path.basename(path)}: labels differ from the 96x96 split')
+            out[rows] = clean_fn(x).numpy()
+    missing = int(np.isnan(out[:, 0]).sum())
+    if missing:
+        raise ValueError(f'{missing} images of the split have no teacher outputs')
+    return out
+
+
+def eval_dataset(x, y, batch_size):
+    """Fixed-order, unaugmented batches of (image float32 [0, 255], label int32, row int32) for the val KD loss."""
+    with tf.device('/CPU:0'):
+        images = tf.constant(x)
+        labels = tf.constant(y, dtype=tf.int32)
+    n = int(labels.shape[0])
+    ds = tf.data.Dataset.range(n).batch(batch_size)
+    ds = ds.map(lambda i: (tf.cast(tf.gather(images, i), tf.float32), tf.gather(labels, i), tf.cast(i, tf.int32)),
+                num_parallel_calls=AUTOTUNE)
+    return ds.prefetch(AUTOTUNE)
+
+
 def train_dataset(x, y, batch_size, seed):
     """Like vww_data.array_dataset(training=True), but also yields the row index of every image (to look up its
     stored views): batches of (image float32 [0, 255], label int32, row int32)."""
@@ -166,11 +201,14 @@ def _trainer_class():
         parameters augment the 96x96 image and the view's teacher logits are the soft target;
         loss = alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * CE(y, student)  (alpha = weight of the
         distillation term). Logged: loss (total), ce, kd, acc (train, augmented images).
-        test_step (validation, unaugmented): loss = CE with the true labels only, so val_loss is comparable with the
-        runs without distillation and drives early stopping / LR reduction as before.
+        test_step (validation, unaugmented images):
+          val_logits None (notebook 12): loss = CE with the true labels only (val batches: image, label).
+          val_logits given (notebook 12b on): loss = the same KD loss as in training, with the teacher's logits of
+          the clean val image (val batches: image, label, row, see eval_dataset); ce and kd are logged as well.
+        val_loss (= test_step 'loss') drives early stopping and the LR reduction.
         """
 
-        def __init__(self, student, view_params, view_logits, temperature, alpha, seed, **kwargs):
+        def __init__(self, student, view_params, view_logits, temperature, alpha, seed, val_logits=None, **kwargs):
             super().__init__(**kwargs)
             self.student = student
             self.view_params = tf.constant(view_params, tf.float32)
@@ -179,6 +217,7 @@ def _trainer_class():
             self.temperature = float(temperature)
             self.alpha = float(alpha)
             self.view_rng = tf.random.Generator.from_seed(int(seed))
+            self.val_logits = None if val_logits is None else tf.constant(val_logits, tf.float32)
             self.loss_tracker = keras.metrics.Mean(name='loss')
             self.ce_tracker = keras.metrics.Mean(name='ce')
             self.kd_tracker = keras.metrics.Mean(name='kd')
@@ -206,9 +245,10 @@ def _trainer_class():
                     loss += tf.add_n(self.student.losses)
             grads = tape.gradient(loss, self.student.trainable_variables)
             self.optimizer.apply_gradients(zip(grads, self.student.trainable_variables))
-            self.loss_tracker.update_state(loss)
-            self.ce_tracker.update_state(ce)
-            self.kd_tracker.update_state(kd)
+            w = tf.cast(tf.shape(y)[0], tf.float32)          # batch means weighted by batch size (as Keras does)
+            self.loss_tracker.update_state(loss, sample_weight=w)
+            self.ce_tracker.update_state(ce, sample_weight=w)
+            self.kd_tracker.update_state(kd, sample_weight=w)
             self.acc_metric.update_state(y, student_logits)
             return {m.name: m.result() for m in self.metrics}
 
@@ -216,14 +256,24 @@ def _trainer_class():
             import tf_keras as keras
             x, y = data[0], data[1]
             logits = self.student(x, training=False)
-            ce = tf.reduce_mean(keras.losses.sparse_categorical_crossentropy(y, logits, from_logits=True))
-            self.loss_tracker.update_state(ce)
+            w = tf.cast(tf.shape(y)[0], tf.float32)          # the last val batch is smaller: weight by batch size
+            if self.val_logits is None:
+                ce = tf.reduce_mean(keras.losses.sparse_categorical_crossentropy(y, logits, from_logits=True))
+                self.loss_tracker.update_state(ce, sample_weight=w)
+                self.acc_metric.update_state(y, logits)
+                return {'loss': self.loss_tracker.result(), 'acc': self.acc_metric.result()}
+            teacher_logits = tf.gather(self.val_logits, data[2])
+            ce, kd = hinton_loss_parts(y, logits, teacher_logits, self.temperature)
+            self.loss_tracker.update_state(self.alpha * kd + (1.0 - self.alpha) * ce, sample_weight=w)
+            self.ce_tracker.update_state(ce, sample_weight=w)
+            self.kd_tracker.update_state(kd, sample_weight=w)
             self.acc_metric.update_state(y, logits)
-            return {'loss': self.loss_tracker.result(), 'acc': self.acc_metric.result()}
+            return {m.name: m.result() for m in self.metrics}
 
     return KDTrainer
 
 
-def make_trainer(student, view_params, view_logits, temperature, alpha, seed, name='kd_trainer'):
+def make_trainer(student, view_params, view_logits, temperature, alpha, seed, val_logits=None, name='kd_trainer'):
     """KDTrainer (see _trainer_class) around `student`; compile it with an optimizer only."""
-    return _trainer_class()(student, view_params, view_logits, temperature, alpha, seed, name=name)
+    return _trainer_class()(student, view_params, view_logits, temperature, alpha, seed, val_logits=val_logits,
+                            name=name)
