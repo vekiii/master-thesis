@@ -636,6 +636,7 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | Keras float32 | Colab T4 | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | FP32 `.tflite` | PC | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | INT8 PTQ `.tflite` | PC | 0.8166 | 0.8340 | 0.7629 | 0.7969 | 0.8645 | 0.8969 | 2899 / 577 / 3682 / 901 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8166 | 0.8340 | 0.7629 | 0.7969 | 0.8645 | 0.8969 | 2899 / 577 / 3682 / 901 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 @96 | Keras float32 | Colab T4 | 0.8172 | 0.8341 | 0.7645 | 0.7978 | 0.8643 | 0.8956 | 2905 / 578 / 3681 / 895 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | FP32 `.tflite` | PC | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
@@ -761,6 +762,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | Model | Format | Kernels | Test acc. | Same decision as PC | Identical outputs as PC | Invoke (bench) | Invoke (per image) | Arena used | Arena in | `.tflite` |
 |-------|--------|---------|----------:|------:|------:|------:|------:|------:|------|------:|
 | 09 (stem 8 + ch 8…128) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | 23.37 ms | 23.91 ms | 85,148 B | internal SRAM | 79,832 B |
+| 10 (09 + 6×6 internal res.) @96 | INT8 | ESP-NN | 0.8166 | 8059 / 8059 | 8048 / 8059 (max 1 LSB) | 28.11 ms | 28.67 ms | 85,052 B | internal SRAM | 80,704 B |
 
 **09, INT8, ESP-NN (2026-12-11).**
 
@@ -781,6 +783,20 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
   Arduino Nano 33 BLE Sense (Cortex-M4F 64 MHz, CMSIS-NN): 137.5 ms, 64.3 KB arena, 36.2 KB model.
 
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
+
+**10, INT8, ESP-NN (2026-12-11).**
+
+* Same decisions as the PC on all 8,059 images (accuracy 0.8166); raw outputs identical on 8,048, 1 LSB on 11.
+  The `REDUCE_MAX` head (GMP over the 6×6 map) runs correctly in TFLM.
+* **Latency 28.1 ms vs 23.4 ms for 09: +4.7 ms (+20 %)** for +37 % MACs (2.64 M vs 1.93 M). Blocks 8–9 at 6×6
+  are mostly 1×1 convolutions with 64–128 channels; a plausible explanation (not profiled per layer) is that ESP-NN
+  runs these wide layers more efficiently per MAC than the early, narrow high-resolution layers.
+* **Arena unchanged** (85.1 KB, even 96 B smaller): the peak is set by the early high-resolution layers, not by
+  the 6×6 maps. Model size +0.9 KB.
+* Cost–benefit against 09 on the board: +20 % latency for +0.19 pp test accuracy in INT8 (in the noise; the float
+  recall advantage is lost in quantization, see the PTQ analysis). This confirms the decision to keep 09 as the base.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_res6_96_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
 
 ## Timing (ms per image)
 
@@ -806,6 +822,7 @@ the per-image values are means over the test images. PC values describe the lapt
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | ESP32-S3 | ESP-NN | 0.158 | 144.65 (rx 139.18 + link 5.48) | 1.156 | 23.91 | 23.37 ± 0.007 | 0.043 | 85,148 | internal SRAM |
 | EdgeDCNet9 … + 6×6 internal res. @96 (10) | FP32 | PC | TFLite ref | 0.327 | 0.015 | 0.098 | 3.813 | – | 0.024 | – | – |
 | EdgeDCNet9 … + 6×6 internal res. @96 (10) | INT8 PTQ | PC | TFLite ref | 0.019 | 0.005 | 0.096 | 3.298 | – | 0.017 | – | – |
+| EdgeDCNet9 … + 6×6 internal res. @96 (10) | INT8 PTQ | ESP32-S3 | ESP-NN | 0.153 | 144.47 (rx 139.33 + link 5.14) | 1.157 | 28.67 | 28.11 ± 0.004 | 0.043 | 85,052 | internal SRAM |
 | EdgeDCNet9 (09) + KD T=4 @96 (12b) | FP32 | PC | TFLite ref | 0.019 | 0.007 | 0.094 | 2.393 | – | 0.013 | – | – |
 | EdgeDCNet9 (09) + KD T=4 @96 (12b) | INT8 PTQ | PC | TFLite ref | 0.019 | 0.005 | 0.096 | 2.802 | – | 0.017 | – | – |
 
