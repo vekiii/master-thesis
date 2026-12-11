@@ -1,0 +1,159 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25_int8",
+  "where": "ESP32-S3",
+  "variant": "espnn",
+  "board": {
+    "firmware": "vww_bench 3",
+    "idf": "v5.5.6",
+    "esp_nn": true,
+    "cpu_mhz": 240,
+    "model": "edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25_int8",
+    "model_bytes": 79832,
+    "model_crc32": 4212388118,
+    "model_ok": true,
+    "model_error": "",
+    "arena_loc": "internal",
+    "arena_size": 262144,
+    "arena_used_bytes": 85148,
+    "input": {
+      "shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "type": "int8",
+      "bytes": 27648,
+      "scale": 1,
+      "zero_point": -128
+    },
+    "output": {
+      "shape": [
+        1,
+        2
+      ],
+      "type": "int8",
+      "bytes": 2,
+      "scale": 0.0628915355,
+      "zero_point": -12
+    },
+    "heap_internal_free": 55616,
+    "heap_internal_largest": 27136,
+    "heap_psram_free": 8368528
+  },
+  "tflite_bytes": 79832,
+  "images": 8059,
+  "arena_mode": "auto",
+  "latency_bench_us": {
+    "n": 50,
+    "mean_us": 23371.3,
+    "min_us": 23328,
+    "max_us": 23378,
+    "std_us": 6.9
+  },
+  "timing_ms": {
+    "load": {
+      "mean": 0.1583,
+      "median": 0.163,
+      "p95": 0.1771,
+      "min": 0.038,
+      "max": 0.422
+    },
+    "rx": {
+      "mean": 139.1755,
+      "median": 139.124,
+      "p95": 139.928,
+      "min": 137.941,
+      "max": 141.39
+    },
+    "preprocess": {
+      "mean": 1.1563,
+      "median": 1.156,
+      "p95": 1.161,
+      "min": 1.155,
+      "max": 1.162
+    },
+    "invoke": {
+      "mean": 23.9105,
+      "median": 23.909,
+      "p95": 23.929,
+      "min": 23.885,
+      "max": 24.808
+    },
+    "postprocess": {
+      "mean": 0.0432,
+      "median": 0.042,
+      "p95": 0.046,
+      "min": 0.031,
+      "max": 0.062
+    },
+    "link": {
+      "mean": 5.4751,
+      "median": 5.74,
+      "p95": 6.461,
+      "min": 2.122,
+      "max": 7.577
+    },
+    "grouped": {
+      "preprocess": {
+        "mean": 1.1563,
+        "median": 1.156,
+        "p95": 1.161,
+        "min": 1.155,
+        "max": 1.162
+      },
+      "inference": {
+        "mean": 23.9105,
+        "median": 23.909,
+        "p95": 23.929,
+        "min": 23.885,
+        "max": 24.808
+      },
+      "postprocess": {
+        "mean": 0.0432,
+        "median": 0.042,
+        "p95": 0.046,
+        "min": 0.031,
+        "max": 0.062
+      },
+      "total": {
+        "mean": 169.9189,
+        "median": 170.112,
+        "p95": 171.249,
+        "min": 165.353,
+        "max": 172.639
+      },
+      "data_io": {
+        "mean": 144.8089,
+        "median": 145.005,
+        "p95": 146.141,
+        "min": 140.223,
+        "max": 147.513
+      }
+    }
+  },
+  "wall_s": 1369.8,
+  "match_pc": {
+    "identical_images": 8041,
+    "images": 8059,
+    "same_decision": 8059,
+    "max_abs_diff_lsb": 1
+  },
+  "postprocess_matches_pc_rule": true,
+  "metrics": {
+    "n": 8059,
+    "accuracy": 0.81474,
+    "precision": 0.83156,
+    "recall": 0.76132,
+    "f1": 0.79489,
+    "specificity": 0.86241,
+    "balanced_accuracy": 0.81186,
+    "confusion": {
+      "tp": 2893,
+      "fp": 586,
+      "tn": 3673,
+      "fn": 907
+    },
+    "roc_auc": 0.89248
+  }
+}

@@ -632,6 +632,7 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | Keras float32 | Colab T4 | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | FP32 `.tflite` | PC | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | INT8 PTQ `.tflite` | PC | 0.8147 | 0.8316 | 0.7613 | 0.7949 | 0.8624 | 0.8925 | 2893 / 586 / 3673 / 907 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8147 | 0.8316 | 0.7613 | 0.7949 | 0.8624 | 0.8925 | 2893 / 586 / 3673 / 907 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | Keras float32 | Colab T4 | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | FP32 `.tflite` | PC | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | INT8 PTQ `.tflite` | PC | 0.8166 | 0.8340 | 0.7629 | 0.7969 | 0.8645 | 0.8969 | 2899 / 577 / 3682 / 901 |
@@ -749,6 +750,38 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
 Files: `results/<run>/{int8,fp32}_pc{.json,_outputs.csv}`; `.tflite` and conversion JSONs on Drive next to the Keras
 models.
 
+## ESP32-S3 measurements
+
+Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
+memory-mapped from the flash partition, `scripts/mcu_run.py` over the USB-UART bridge at 2 Mbaud. Every test image
+is sent as raw uint8 pixels; the board quantizes it (INT8) or converts it to float (FP32) and returns the raw outputs,
+which are compared image by image with the same `.tflite` in the PC interpreter (`*_pc_outputs.csv`). Latency
+(bench) = mean of 50 consecutive `Invoke()` after one warm-up; per-image values are means over the 8,059 test images.
+
+| Model | Format | Kernels | Test acc. | Same decision as PC | Identical outputs as PC | Invoke (bench) | Invoke (per image) | Arena used | Arena in | `.tflite` |
+|-------|--------|---------|----------:|------:|------:|------:|------:|------:|------|------:|
+| 09 (stem 8 + ch 8…128) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | 23.37 ms | 23.91 ms | 85,148 B | internal SRAM | 79,832 B |
+
+**09, INT8, ESP-NN (2026-12-11).**
+
+* **The board reproduces the PC exactly in decisions:** same prediction on all 8,059 images, identical metrics
+  (accuracy 0.8147, ROC AUC 0.8925). The raw int8 outputs are identical on 8,041 images and differ by 1 LSB on 18:
+  ESP-NN's optimized kernels round some intermediate requantizations differently from the TFLite reference kernels on
+  the PC; none of these differences changes a decision.
+* **Latency 23.4 ms per inference** (bench, std 7 µs: practically deterministic), i.e. ~43 inferences/s. The
+  per-image `Invoke` inside the test loop is 0.5 ms slower (23.9 ms): after each UART receive the caches are cold.
+* **Arena 85.1 KB in internal SRAM** (of 256 KB reserved). This is ~1.9× the largest single activation estimated
+  earlier (~45 KB): TFLM keeps the input and output of a layer alive at the same time (e.g. 48×48×8 + 48×48×16 int8
+  after the stem / first block) plus scratch buffers.
+* **The whole loop is dominated by the transfer, not by the model:** 170 ms per image in total, of which 139 ms are
+  the UART receive of the 27,648-byte image (≈ 2 Mbaud line rate), 5.5 ms the rest of the round trip, 1.2 ms the
+  uint8 → int8 preprocessing and 0.04 ms the postprocessing. On a device with a camera only preprocessing,
+  inference and postprocessing would remain (~25 ms).
+* Reference point (different MCU and smaller model, not directly comparable): the author's EdgeDCNet9Q @96 on an
+  Arduino Nano 33 BLE Sense (Cortex-M4F 64 MHz, CMSIS-NN): 137.5 ms, 64.3 KB arena, 36.2 KB model.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
+
 ## Timing (ms per image)
 
 Measured per image and per stage, so the pure inference time is separate from data handling:
@@ -770,6 +803,7 @@ the per-image values are means over the test images. PC values describe the lapt
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ | PC | TFLite ref | 0.890 | 0.021 | 0.211 | 93.38 | – | 0.062 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | PC | TFLite ref | 0.014 | 0.006 | 0.067 | 1.854 | – | 0.012 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | PC | TFLite ref | 0.050 | 0.004 | 0.071 | 2.181 | – | 0.014 | – | – |
+| EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | ESP32-S3 | ESP-NN | 0.158 | 144.65 (rx 139.18 + link 5.48) | 1.156 | 23.91 | 23.37 ± 0.007 | 0.043 | 85,148 | internal SRAM |
 | EdgeDCNet9 … + 6×6 internal res. @96 (10) | FP32 | PC | TFLite ref | 0.327 | 0.015 | 0.098 | 3.813 | – | 0.024 | – | – |
 | EdgeDCNet9 … + 6×6 internal res. @96 (10) | INT8 PTQ | PC | TFLite ref | 0.019 | 0.005 | 0.096 | 3.298 | – | 0.017 | – | – |
 | EdgeDCNet9 (09) + KD T=4 @96 (12b) | FP32 | PC | TFLite ref | 0.019 | 0.007 | 0.094 | 2.393 | – | 0.013 | – | – |
