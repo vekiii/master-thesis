@@ -641,6 +641,7 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | FP32 `.tflite` | PC | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | PC | 0.8265 | 0.8248 | 0.8026 | 0.8136 | 0.8479 | 0.9034 | 3050 / 648 / 3611 / 750 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8264 | 0.8246 | 0.8026 | 0.8134 | 0.8476 | 0.9034 | 3050 / 649 / 3610 / 750 |
 | EdgeDCNet9 (09) + Hinton KD T=2 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8242 | 0.8291 | 0.7900 | 0.8091 | 0.8547 | 0.9028 | 3002 / 619 / 3640 / 798 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
@@ -763,6 +764,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 |-------|--------|---------|----------:|------:|------:|------:|------:|------:|------|------:|
 | 09 (stem 8 + ch 8…128) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | 23.37 ms | 23.91 ms | 85,148 B | internal SRAM | 79,832 B |
 | 10 (09 + 6×6 internal res.) @96 | INT8 | ESP-NN | 0.8166 | 8059 / 8059 | 8048 / 8059 (max 1 LSB) | 28.11 ms | 28.67 ms | 85,052 B | internal SRAM | 80,704 B |
+| 12b (09 + Hinton KD T = 4) @96 | INT8 | ESP-NN | 0.8264 | 8058 / 8059 | 8031 / 8059 (max 1 LSB) | 23.36 ms | 23.93 ms | 85,148 B | internal SRAM | 82,120 B |
 
 **09, INT8, ESP-NN (2026-12-11).**
 
@@ -798,6 +800,20 @@ Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25/int8_mcu_espnn{.json,
 
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_res6_96_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
 
+**12b, INT8, ESP-NN (2026-12-11).**
+
+* **The KD gain holds on the board:** accuracy 0.8264 vs 0.8147 for 09 on the same firmware (+1.17 pp), at the same
+  latency (23.36 vs 23.37 ms) and the same arena (85,148 B): distillation changes only the weights, the graph is 09's.
+* Raw outputs identical to the PC on 8,031 images, 1 LSB on 28 (more than for 09: 18, the KD model's activation
+  ranges are wider). **One decision differs** (image 1340, no person): PC outputs (0, −1) → no person, board
+  (0, 0) → a tie, which the common rule resolves to the higher class index (person), so it becomes a false
+  positive (accuracy −0.01 pp: 0.82653 on the PC, 0.82641 on the board). The float model is on the correct side (logit gap
+  0.94), but the INT8 model on the PC is already at the boundary (gap 1 output step = 0.071). Such
+  boundary cases are expected when ESP-NN and the reference kernels round differently by 1 LSB; ties at the coarse
+  output scale make them visible.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_96_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
+
 ## Timing (ms per image)
 
 Measured per image and per stage, so the pure inference time is separate from data handling:
@@ -825,6 +841,7 @@ the per-image values are means over the test images. PC values describe the lapt
 | EdgeDCNet9 … + 6×6 internal res. @96 (10) | INT8 PTQ | ESP32-S3 | ESP-NN | 0.153 | 144.47 (rx 139.33 + link 5.14) | 1.157 | 28.67 | 28.11 ± 0.004 | 0.043 | 85,052 | internal SRAM |
 | EdgeDCNet9 (09) + KD T=4 @96 (12b) | FP32 | PC | TFLite ref | 0.019 | 0.007 | 0.094 | 2.393 | – | 0.013 | – | – |
 | EdgeDCNet9 (09) + KD T=4 @96 (12b) | INT8 PTQ | PC | TFLite ref | 0.019 | 0.005 | 0.096 | 2.802 | – | 0.017 | – | – |
+| EdgeDCNet9 (09) + KD T=4 @96 (12b) | INT8 PTQ | ESP32-S3 | ESP-NN | 0.158 | 145.33 (rx 139.75 + link 5.58) | 1.156 | 23.93 | 23.36 ± 0.006 | 0.043 | 85,148 | internal SRAM |
 
 The INT8 teacher PC run with calibration v1 was made before the per-stage timing existed (189 ms/image in total, all
 stages together, under other load); its stage split is not measured. PC: data transfer = copy into and out of the

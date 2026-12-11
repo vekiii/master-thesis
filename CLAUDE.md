@@ -115,6 +115,7 @@ Praktični deo master rada (ELFAK Niš). Tema: primena destilacije znanja (KD) i
   - Lokalni keš za evaluaciju: `D:\New folder\master_rad\cache\vww_<size>\` (test niz po image_id + 500 kalibracionih slika = prvih 500 iz train shard-a 000, isti ID-jevi za 96 i 160).
 - Modul, prvi rezultat (2026-12-11): 09 INT8, ESP-NN: tačnost 0,8147 (= PC), iste odluke na svih 8059 slika, izlazi identični na 8041 (18 slika ±1 LSB zbog zaokruživanja u ESP-NN); latencija (bench) 23,37 ms, po slici 23,9 ms; arena 85.148 B u internoj SRAM; ukupno 170 ms po slici, od toga 139 ms UART prijem slike. Ceo test ~23 min.
 - 10 INT8, ESP-NN (2026-12-11): 0,8166 (= PC, iste odluke), latencija 28,11 ms (+20 % u odnosu na 09 za +37 % MAC-ova), arena 85.052 B (ista).
+- 12b INT8, ESP-NN (2026-12-11): 0,8264 (PC 0,8265; 1 odluka drugačija – slika 1340: PC izlaz (0,−1), modul (0,0) = nerešeno → pravilo bira višu klasu „osoba“), latencija 23,36 ms i arena 85.148 B (= 09). KD dobitak +1,17 p.p. važi i na modulu.
 - Na modulu se meri SVAKI model, uključujući učitelja (MobileNetV2, verovatno uz arenu u PSRAM-u) – radi poređenja.
 - Rezolucija: učenik 96×96 (kao benchmark-ovi VWW / MLPerf Tiny), učitelj 160×160 (odlučeno); skup se čuva i u 160×160 (učitelj, eksperiment sa rezolucijom) i u 96×96 iz originala (učenik).
 - Pločica: ESP32-S3-WROOM-1(U)-N16R8 – 16 MB Quad flash, 8 MB **Octal** PSRAM (u sdkconfig: CONFIG_SPIRAM_MODE_OCT; GPIO35–37 zauzeti).
