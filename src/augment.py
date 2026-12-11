@@ -88,3 +88,34 @@ class VWWAugment(keras.layers.Layer):
         if isinstance(training, (bool, int)):
             return augmented()
         return tf.cond(tf.cast(training, tf.bool), augmented, lambda: inputs)
+
+
+# ---- Stored augmentation parameters (knowledge distillation with precomputed teacher outputs) --------------------
+# One augmentation of one image is fully described by 5 numbers, drawn from the same distributions as
+# VWWAugment.sample: flip (0/1), angle (radians), brightness (additive, in pixel units 0-255), contrast factor,
+# saturation factor. Stored as float32 arrays (..., 5); the same row applied to the 160 and the 96 version of an image
+# gives the same augmentation in both resolutions (VWWAugment.apply).
+PARAM_NAMES = ('flip', 'angle', 'brightness', 'contrast', 'saturation')
+
+
+def sample_params_np(rng, shape, rotation_deg=ROTATION_DEG, brightness=BRIGHTNESS, contrast=CONTRAST,
+                     saturation=SATURATION):
+    """numpy Generator -> float32 array shape + (5,) of augmentation parameters (see PARAM_NAMES)."""
+    import numpy as np
+    shape = tuple(shape)
+    r = rotation_deg * math.pi / 180.0
+    p = np.empty(shape + (5,), np.float32)
+    p[..., 0] = rng.uniform(size=shape) < 0.5
+    p[..., 1] = rng.uniform(-r, r, size=shape)
+    p[..., 2] = rng.uniform(-brightness, brightness, size=shape) * 255.0
+    p[..., 3] = rng.uniform(1.0 - contrast, 1.0 + contrast, size=shape)
+    p[..., 4] = rng.uniform(1.0 - saturation, 1.0 + saturation, size=shape)
+    return p
+
+
+def params_from_array(p):
+    """(n, 5) parameter rows -> the dict VWWAugment.apply expects."""
+    p = tf.convert_to_tensor(p, tf.float32)
+    col = lambda i: tf.reshape(p[:, i], [-1, 1, 1, 1])
+    return {'flip': p[:, 0] > 0.5, 'angle': p[:, 1], 'brightness': col(2), 'contrast': col(3),
+            'saturation': col(4)}

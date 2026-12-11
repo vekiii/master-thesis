@@ -57,6 +57,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 01b `01b_prepare_vww_96` | CPU, ~25–35 min | 01 (`vww_metadata.csv.gz`) | the same images resized from the COCO originals to 96×96, raw uint8 `.npy` → `data/vww_96/` (~3.4 GB). Run once. |
 | 02 `02_train_teacher` | T4 GPU | 01, push | teacher MobileNetV2 α=1.0 @160, two phases (frozen backbone, then fine-tuning) → `models/teacher/`, `results/teacher_mobilenetv2_160_seed25/` |
 | 03–10 `NN_train_edgedcnet9_*` | T4 GPU, ~40–60 min each | 01b, push | one student configuration each (see the README table); 96×96 arrays held in RAM → `models/student/<run>.keras`, `results/<run>/` |
+| 11 `11_teacher_kd_targets` | T4 GPU, ~30–45 min | 01, 01b, 02, push | for distillation, run once: 32 augmentation views per training image (5 parameters each) and the teacher's logits for every view → `data/kd/teacher_mobilenetv2_160_seed25_k32_seed25/` (~95 MB; `parts/` can be deleted afterwards); resumes by shard after a disconnect |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
