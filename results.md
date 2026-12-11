@@ -412,6 +412,60 @@ LR reductions after epochs 58, 71, 87, 95 (1e-3 → 6.25e-5); the best epoch was
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_res6_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### Student: EdgeDCNet9 (09) + Hinton knowledge distillation, T = 4, α = 0.9, 96×96 (notebook 12, 2026-12-11)
+
+One change against notebook 09 (the base): the loss. L = α · T² · KL(teacher_T ‖ student_T) + (1 − α) · CE(y,
+student) with T = 4 and α = 0.9 (α = weight of the distillation term). Teacher: float32 MobileNetV2 @160; its logits
+come from notebook 11 (each image draws one of its 32 stored views per step; the view's parameters augment the 96×96
+image). Same student, seed, optimizer, batch, LR plateau and early stopping as 09; validation / early stopping on the
+CE with the true labels only (unaugmented val images, no teacher). git `48bde40`. Session 37 min (second Google
+account, same Drive).
+
+| Run | Epochs run | Best epoch | Best val loss (CE) | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25` (09, CE) | 101 | 81 | 0.3928 | 0.8206 | 26.7 | 44.9 min |
+| `edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_96_seed25` (KD) | 75 | 55 | 0.4339 | 0.8262 | 26.4 | 33.0 min |
+
+LR reductions after epochs 44, 53, 63, 71 (1e-3 → 6.25e-5); the best epoch was at LR 2.5e-4.
+
+| LR | Epochs 09 | Val acc 09 | Train − val 09 | Epochs KD | Val acc KD | Train − val KD | Val CE KD |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1e-3 | 1–41 | 0.749 | 0.8 pp | 1–44 | 0.771 | 0.3 pp | 0.583 |
+| 5e-4 | 42–65 | 0.812 | 0.8 pp | 45–53 | 0.822 | −0.2 pp | 0.456 |
+| 2.5e-4 | 66–75 | 0.817 | 1.2 pp | 54–63 | 0.826 | 0.0 pp | 0.447 |
+| 1.25e-4 | 76–89 | 0.819 | 1.4 pp | 64–71 | 0.828 | 0.0 pp | 0.441 |
+| 6.25e-5 | 90–97 | 0.819 | 1.5 pp | 72–75 | 0.828 | 0.1 pp | 0.445 |
+
+Test outputs, calibration (10 confidence bins): 09 mean confidence 0.828 at accuracy 0.817, ECE 0.016, NLL 0.404;
+KD mean confidence 0.894 at accuracy 0.817, ECE 0.078, NLL 0.459, median |logit gap| 3.14 (09: 1.87). With one
+temperature fitted on the test outputs (diagnostic only) the NLL becomes 0.400 at T = 1.85 for KD vs 0.402 at T = 1.12
+for 09. Agreement with the teacher on test: 83.9 % (student right / teacher wrong 179, student wrong / teacher right
+1,119); decision agreement 09 vs KD 86.2 %.
+
+**Analysis.**
+
+* Test accuracy is unchanged: 0.8172 vs 0.8170 (+2 images); ROC AUC 0.8956 vs 0.8934 (+0.2 pp), recall 0.764 vs
+  0.763, specificity 0.864 vs 0.865. On val the KD student is better at every LR level (+0.9 pp at 1.25e-4: 0.828 vs
+  0.819) and its best val accuracy is 0.8262 vs 0.8206, but this does not carry over to the selected test model.
+* KD removes the generalization gap: train (augmented) and val accuracy are equal at every LR level (09: up to
+  1.5 pp apart). The soft targets act as a regularizer, as expected.
+* Faster: val ≥ 0.80 at epoch 24 (09: 30), ≥ 0.82 at 38 (09: 66); 75 epochs instead of 101.
+* **The KD student is over-confident, and this distorts the selection criterion.** It copies the teacher's logit
+  scale (median |logit gap| 3.1 vs 1.9), but the teacher's confidence reflects 93 % accuracy and the student's 82 %:
+  mean confidence 0.894 at 0.817 accuracy (ECE 0.078 vs 0.016). The val CE with the true labels therefore stays
+  higher (0.434 vs 0.393) and noisier, although the val accuracy is higher. After a temperature correction the
+  likelihood is the same as 09's (0.400 vs 0.402), so the ranking quality is not worse, only the scale.
+* Consequence for early stopping and the LR plateau: both watch this inflated, noisy val CE. The best-CE epoch was 55
+  (val acc 0.826), while the val accuracy kept rising to 0.831 at epoch 67, and the run stopped at 75. The CE picks
+  epochs by confidence, not by accuracy, so the KD model may have been selected (and its LR reduced) too early.
+  With the current criterion the result of this run is "KD = 09 on test"; whether KD helps cannot be decided until
+  the selection criterion fits distillation.
+* Decision flips: 09 and KD disagree on 13.8 % of the test images (1,113), so they are different models with the same
+  accuracy; the planned per-person-size analysis will show where each one wins.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
+model on Drive in `models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
@@ -438,13 +492,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | FP32 `.tflite` | PC | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | INT8 PTQ `.tflite` | PC | 0.8147 | 0.8316 | 0.7613 | 0.7949 | 0.8624 | 0.8925 | 2893 / 586 / 3673 / 907 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | Keras float32 | Colab T4 | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 @96 | Keras float32 | Colab T4 | 0.8172 | 0.8341 | 0.7645 | 0.7978 | 0.8643 | 0.8956 | 2905 / 578 / 3681 / 895 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
