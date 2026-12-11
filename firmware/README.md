@@ -1,6 +1,9 @@
 # vww_bench – TFLM benchmark firmware for the ESP32-S3
 
-Runs an INT8 `.tflite` with TensorFlow Lite Micro (`espressif/esp-tflite-micro`, ESP-NN kernels) and measures it.
+Runs an INT8 or FP32 `.tflite` with TensorFlow Lite Micro (`espressif/esp-tflite-micro`, ESP-NN kernels) and
+measures it (firmware "vww_bench 3"). The board always receives raw uint8 pixels; for an INT8 model it quantizes them
+with a 256-entry table, for an FP32 model it converts them to float32 (the models scale inside). ESP-NN accelerates
+int8 only, so FP32 models run on the TFLM reference float kernels in both builds.
 The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud) with `scripts/mcu_run.py`.
 
 * **Model storage:** not compiled in. The model is written to the `model` flash partition (offset `0x400000`,

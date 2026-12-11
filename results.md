@@ -633,8 +633,12 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | FP32 `.tflite` | PC | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | INT8 PTQ `.tflite` | PC | 0.8147 | 0.8316 | 0.7613 | 0.7949 | 0.8624 | 0.8925 | 2893 / 586 / 3673 / 907 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | Keras float32 | Colab T4 | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | FP32 `.tflite` | PC | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | INT8 PTQ `.tflite` | PC | 0.8166 | 0.8340 | 0.7629 | 0.7969 | 0.8645 | 0.8969 | 2899 / 577 / 3682 / 901 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 @96 | Keras float32 | Colab T4 | 0.8172 | 0.8341 | 0.7645 | 0.7978 | 0.8643 | 0.8956 | 2905 / 578 / 3681 / 895 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | FP32 `.tflite` | PC | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | PC | 0.8265 | 0.8248 | 0.8026 | 0.8136 | 0.8479 | 0.9034 | 3050 / 648 / 3611 / 750 |
 | EdgeDCNet9 (09) + Hinton KD T=2 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8242 | 0.8291 | 0.7900 | 0.8091 | 0.8547 | 0.9028 | 3002 / 619 / 3640 / 798 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
@@ -677,6 +681,10 @@ the largest-person size groups < 2 % / 2–10 % / > 10 % hold 15.3 / 39.7 / 44.9
 | Teacher MobileNetV2 @160 | FP32 | 8,882,396 | 100 % | 0.9339 | identical confusion matrix to Keras | – |
 | Teacher MobileNetV2 @160 | INT8 | 2,719,536 | 98.33 % | 0.9309 | −0.30 pp; 158 flips (91 lost, 67 gained) vs FP32 `.tflite` | 0.067 |
 | Teacher MobileNetV2 @160 | INT8, calib v1 | 2,719,536 | – | 0.9296 | −0.42 pp vs Keras float (aggregate) | – |
+| EdgeDCNet9 … + 6×6 internal res. @96 (10) | FP32 | 167,468 | 100 % | 0.8185 | identical (0 flips) | 1.0 |
+| EdgeDCNet9 … + 6×6 internal res. @96 (10) | INT8 | 80,704 | 98.07 % | 0.8166 | −0.19 pp; 179 flips (97 lost, 82 gained) | 0.30 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, val KD loss @96 (12b) | FP32 | 168,812 | 100 % | 0.8295 | identical (0 flips) | 1.0 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, val KD loss @96 (12b) | INT8 | 82,120 | 97.20 % | 0.8265 | −0.30 pp; 240 flips (132 lost, 108 gained) | 0.14 |
 
 Teacher INT8, calibration v1 (500 random train images, 50.8 % persons) vs the fixed set (1500, 50/50): 99.26 %
 equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact p = 0.25.
@@ -715,6 +723,29 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
   slower than FP32 (1.85 ms), because the x86 reference kernels are not optimized for integer arithmetic. Latency
   for the thesis is measured on the ESP32-S3.
 
+**Models 10 and 12b (converted 2026-12-11, same calibration set).**
+
+| Model | INT8 test acc. | Flips person → no / no → person | Mean shift of the INT8 logit gap | Mean \|Δ gap\| | Output scale | Float logit range |
+|---|---:|---:|---:|---:|---:|---:|
+| 09 | 0.8147 | 61 / 65 | −0.04 | 0.15 | – | – |
+| 10 (6×6) | 0.8166 | 138 / 41 | −0.12 | 0.20 | 0.058 | −7.9 … 7.4 |
+| 12b (KD) | 0.8265 | 131 / 109 | −0.11 | 0.40 | 0.071 | −10.9 … 10.8 |
+
+**Analysis.**
+
+* Both FP32 files are exact (0 flips on test, identical confusion matrices), as for 09 and the teacher.
+* **12b keeps its KD gain after PTQ:** INT8 0.8265, −0.30 pp vs its float model (p = 0.14, not significant), still
+  +1.18 pp above 09 INT8 (0.8147). The quantization error is larger than for 09 (2.98 % flips vs 1.6 %, mean |Δ gap|
+  0.40 vs 0.15): the over-confident KD student has wider logits (up to ±10.9), so the int8 output step is coarser
+  (scale 0.071) and the activation ranges before the head are wider. The flips are almost balanced (131 / 109), so the
+  operating point stays where it was (recall 0.809 → 0.803, specificity 0.848 → 0.848).
+* **10 loses 0.19 pp (p = 0.30), but its error is systematic** like the teacher's: 138 of the 179 flips go person →
+  no person, mean shift of the logit gap −0.12, recall 0.778 → 0.763, specificity 0.855 → 0.865. In INT8, 10's
+  recall advantage over 09 (+1.45 pp in float) disappears (0.763 vs 0.761). A plausible cause is the GMP over a
+  6×6 map (REDUCE_MAX over 36 positions of a requantized tensor) instead of 3×3; to be checked if 10 is used further.
+* Calibration-image check: 97.2 % (12b) and 98.1 % (10) equal decisions, consistent with the test split.
+* Sizes: 80.7 KB (10) and 82.1 KB (12b) INT8, the same as 09 (79.8 KB); the KD model has the same graph as 09.
+
 Files: `results/<run>/{int8,fp32}_pc{.json,_outputs.csv}`; `.tflite` and conversion JSONs on Drive next to the Keras
 models.
 
@@ -739,6 +770,10 @@ the per-image values are means over the test images. PC values describe the lapt
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ | PC | TFLite ref | 0.890 | 0.021 | 0.211 | 93.38 | – | 0.062 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | PC | TFLite ref | 0.014 | 0.006 | 0.067 | 1.854 | – | 0.012 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | PC | TFLite ref | 0.050 | 0.004 | 0.071 | 2.181 | – | 0.014 | – | – |
+| EdgeDCNet9 … + 6×6 internal res. @96 (10) | FP32 | PC | TFLite ref | 0.327 | 0.015 | 0.098 | 3.813 | – | 0.024 | – | – |
+| EdgeDCNet9 … + 6×6 internal res. @96 (10) | INT8 PTQ | PC | TFLite ref | 0.019 | 0.005 | 0.096 | 3.298 | – | 0.017 | – | – |
+| EdgeDCNet9 (09) + KD T=4 @96 (12b) | FP32 | PC | TFLite ref | 0.019 | 0.007 | 0.094 | 2.393 | – | 0.013 | – | – |
+| EdgeDCNet9 (09) + KD T=4 @96 (12b) | INT8 PTQ | PC | TFLite ref | 0.019 | 0.005 | 0.096 | 2.802 | – | 0.017 | – | – |
 
 The INT8 teacher PC run with calibration v1 was made before the per-stage timing existed (189 ms/image in total, all
 stages together, under other load); its stage split is not measured. PC: data transfer = copy into and out of the

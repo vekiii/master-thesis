@@ -1,4 +1,4 @@
-"""Runs an INT8 .tflite on the ESP32-S3 (firmware/vww_bench) over the USB-UART bridge and measures it.
+"""Runs an INT8 or FP32 .tflite on the ESP32-S3 (firmware/vww_bench 3+) over the USB-UART bridge and measures it.
 
   python scripts/mcu_run.py --flash-firmware espnn|ref         write a firmware build (ESP-NN or TFLM reference)
   python scripts/mcu_run.py <model.tflite> --limit 50          smoke test (not recorded)
@@ -7,8 +7,9 @@
 
 The model is written to the "model" flash partition only if the board does not already hold it (CRC check).
 Every test image is sent as raw uint8 pixels; the board quantizes them with the same table as the PC
-(src/tflite_utils.input_lut), so both get bit-identical input tensors. The board returns the int8 outputs, its
-decision and the stage times. Outputs are compared image by image with results/<run>/<artifact>_pc_outputs.csv.
+(src/tflite_utils.input_lut), so both get bit-identical input tensors (FP32 model: the board converts the pixels to
+float32, as the PC does). The board returns the raw outputs (int8, or float32 for an FP32 model), its decision and
+the stage times. Outputs are compared image by image with results/<run>/<artifact>_pc_outputs.csv.
 Results (full runs): results/<run>/<artifact>_mcu_<espnn|ref>.json and ..._outputs.csv, with per-image stage times:
 load (laptop disk), rx (UART receive + CRC on the board), preprocess, invoke (pure inference), postprocess (board),
 link (rest of the round trip). The board receives raw uint8 pixels and quantizes them itself.
@@ -101,13 +102,16 @@ class Board:
         return json.loads(rest)
 
     def run(self, pixels, timeout=120):
-        """Sends one raw uint8 image. Returns the device stage times (us), prediction, probability, int8 outputs."""
+        """Sends one raw uint8 image. Returns the device stage times (us), prediction, probability, raw outputs
+        (ints for an INT8 model, floats for an FP32 model)."""
         self.ser.write(f'RUN {len(pixels)} {zlib.crc32(pixels)}\n'.encode() + pixels)
         tag, rest = self.read_reply(timeout)
         if tag != 'OUT':
             raise RuntimeError(f'RUN failed: {tag} {rest}')
-        v = [int(t) for t in rest.split()]
-        return {'rx': v[0], 'preprocess': v[1], 'invoke': v[2], 'postprocess': v[3]}, v[4], v[5] / 1e6, v[6:]
+        t = rest.split()
+        v = [int(a) for a in t[:6]]
+        return {'rx': v[0], 'preprocess': v[1], 'invoke': v[2], 'postprocess': v[3]}, v[4], v[5] / 1e6, \
+            [float(a) for a in t[6:]]
 
     def bench(self, n, timeout):
         tag, rest = self.command(f'BENCH {n}', timeout=timeout)
@@ -140,12 +144,13 @@ def ensure_model(port, path):
 
 
 def load_pc_outputs(out_dir, artifact):
+    """Per-image outputs of the same .tflite in the PC interpreter: {image_id: (out0, out1, pred)}."""
     p = out_dir / f'{artifact}_pc_outputs.csv'
     if not p.exists():
         return None
     with open(p) as f:
         rows = list(csv.DictReader(f))
-    return {int(r['image_id']): (int(r['q0']), int(r['q1'])) for r in rows}
+    return {int(r['image_id']): (float(r['q0']), float(r['q1']), int(r['pred'])) for r in rows}
 
 
 # Per-image stages: 'load' and 'link' are measured on the laptop, the rest on the board (esp_timer).
@@ -191,16 +196,25 @@ def main():
             raise RuntimeError(f'INIT {args.arena}: {rest}')
         info = json.loads(rest)
     variant = 'espnn' if info['esp_nn'] else 'ref'
+    fp32 = tu.is_float(io)
+    if fp32 and variant == 'espnn':
+        print('note: FP32 model on the ESP-NN build: ESP-NN only accelerates int8, float ops use the TFLM reference '
+              'kernels in both builds (results are saved as _mcu_espnn).')
     print(f'board: {info["firmware"]}, ESP-IDF {info["idf"]}, {variant}, {info["cpu_mhz"]} MHz | model '
           f'{info["model"]} ({info["model_bytes"]} B) | arena {info["arena_loc"]}: {info["arena_used_bytes"]} B used')
-    assert info['input']['bytes'] == int(np.prod(io['input_shape'])), 'input size mismatch'
-    assert abs(info['input']['scale'] - io['input_scale']) < 1e-6 and info['input']['zero_point'] == io['input_zero_point']
+    if 'input' not in info:
+        raise RuntimeError(f'the board has no interpreter: {info.get("model_error")}')
+    assert info['input']['type'] == io['input_dtype'], (info['input']['type'], io['input_dtype'])
+    assert info['input']['bytes'] == int(np.prod(io['input_shape'])) * (4 if fp32 else 1), 'input size mismatch'
+    if not fp32:
+        assert abs(info['input']['scale'] - io['input_scale']) < 1e-6 and \
+            info['input']['zero_point'] == io['input_zero_point']
 
     x, y, ids = load_split(io['input_shape'][1], 'test')
     n = 1 if args.bench_only else (args.limit or len(x))
     y, ids = y[:n], ids[:n]
 
-    q = np.zeros((n, io['output_shape'][-1]), np.int8)
+    q = np.zeros((n, io['output_shape'][-1]), np.float32 if tu.is_float(io, 'output') else np.int8)
     pred = np.zeros(n, np.int8)
     times = {s: np.zeros(n, np.int64) for s in STAGES}           # microseconds
     t_start = time.time()
@@ -234,10 +248,18 @@ def main():
     out_dir, artifact = results_dir(path.stem)
     pc = load_pc_outputs(out_dir, artifact)
     if pc is not None:
-        ref = np.array([pc[int(i)] for i in ids], np.int8)
-        diff = np.abs(q.astype(int) - ref.astype(int))
-        res['match_pc'] = {'identical_images': int((diff.max(axis=1) == 0).sum()), 'images': n,
-                           'max_abs_diff_lsb': int(diff.max())}
+        ref = np.array([pc[int(i)][:2] for i in ids], np.float64)
+        ref_pred = np.array([pc[int(i)][2] for i in ids])
+        if tu.is_float(io, 'output'):
+            # the PC CSV keeps 6 decimals; float kernels on the two machines may differ in the last bits
+            diff = np.abs(q.astype(np.float64) - ref)
+            res['match_pc'] = {'images': n, 'same_decision': int((ref_pred == pred).sum()),
+                               'max_abs_diff': float(diff.max()), 'mean_abs_diff': float(diff.mean()),
+                               'within_1e-4': int((diff.max(axis=1) <= 1e-4).sum())}
+        else:
+            diff = np.abs(q.astype(int) - ref.astype(int))
+            res['match_pc'] = {'identical_images': int((diff.max(axis=1) == 0).sum()), 'images': n,
+                               'same_decision': int((ref_pred == pred).sum()), 'max_abs_diff_lsb': int(diff.max())}
     pc_pred = np.array([tu.postprocess(r, io)[0] for r in q], np.int8)
     res['postprocess_matches_pc_rule'] = bool((pc_pred == pred).all())
     if not args.bench_only:
@@ -264,8 +286,9 @@ def main():
         with open(out_dir / f'{suffix}_outputs.csv', 'w', newline='') as f:
             w = csv.writer(f)
             w.writerow(['image_id', 'label', 'q0', 'q1', 'pred'] + [f'{s}_us' for s in STAGES])
+            fmt = (lambda v: f'{float(v):.6f}') if tu.is_float(io, 'output') else int
             for i in range(n):
-                w.writerow([int(ids[i]), int(y[i]), int(q[i, 0]), int(q[i, 1]), int(pred[i])] +
+                w.writerow([int(ids[i]), int(y[i]), fmt(q[i, 0]), fmt(q[i, 1]), int(pred[i])] +
                            [int(times[s][i]) for s in STAGES])
     tu.save_json(res, out_dir / f'{suffix}.json')
     print('saved', out_dir / f'{suffix}.json')

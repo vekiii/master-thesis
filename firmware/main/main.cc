@@ -1,4 +1,4 @@
-// vww_bench: runs an INT8 .tflite model with TensorFlow Lite Micro on the ESP32-S3 and measures it.
+// vww_bench: runs an INT8 or FP32 .tflite model with TensorFlow Lite Micro on the ESP32-S3 and measures it.
 //
 // The model is not compiled into the firmware: it lives in the "model" flash partition (written by the laptop
 // with esptool, see scripts/mcu_run.py) behind a 64-byte header, and is memory-mapped from flash. So one firmware
@@ -9,12 +9,14 @@
 //   PING                     -> @PONG
 //   INFO                     -> @INFO {json}
 //   INIT auto|internal|psram -> rebuilds the interpreter with the arena in that memory -> @INFO {json} | @ERR ...
-//   RUN <nbytes> <crc32>     followed by <nbytes> raw uint8 pixels (H*W*C, as a camera would deliver them)
+//   RUN <npixels> <crc32>    followed by <npixels> raw uint8 pixels (H*W*C, as a camera would deliver them)
 //                            -> @OUT <rx_us> <pre_us> <invoke_us> <post_us> <pred> <prob_ppm> <out0> <out1> ...
 //                            rx  = receiving the image over UART + CRC check (data loading)
-//                            pre = uint8 -> input tensor quantization (256-entry table, round half away from 0)
-//                            invoke = pure inference;  post = dequantize outputs, softmax, argmax (ties -> higher
-//                            class index); prob_ppm = softmax probability of <pred> * 1e6. | @ERR ...
+//                            pre = uint8 -> input tensor: INT8 model: quantization (256-entry table, round half
+//                                  away from 0); FP32 model: the pixel value as float32 (the models scale inside)
+//                            invoke = pure inference;  post = dequantize outputs (INT8), softmax, argmax (ties ->
+//                            higher class index); prob_ppm = softmax probability of <pred> * 1e6.
+//                            <out i> = raw output values: integers (INT8 model) or floats %.9g (FP32). | @ERR ...
 //   BENCH <n>                -> one warm-up Invoke, then n timed Invokes on the current input tensor
 //                            -> @BENCH <n> <mean_us> <min_us> <max_us> <std_us>
 //   RESET                    -> restarts the chip
@@ -43,7 +45,7 @@
 
 namespace {
 
-constexpr const char* kFirmware = "vww_bench 2";
+constexpr const char* kFirmware = "vww_bench 3";   // 3: FP32 models (float32 input/output)
 constexpr uart_port_t kUart = UART_NUM_0;
 constexpr uint32_t kMagic = 0x4D575756;            // "VWWM" (little-endian)
 constexpr size_t kInternalReserve = 24 * 1024;     // internal RAM left free when the arena goes there
@@ -77,7 +79,7 @@ tflite::MicroInterpreter* g_interp = nullptr;
 uint8_t* g_arena = nullptr;
 size_t g_arena_size = 0;
 const char* g_arena_loc = "none";
-int8_t g_lut[256];        // uint8 pixel -> quantized input value (built after AllocateTensors)
+int8_t g_lut[256];        // uint8 pixel -> quantized input value (built after AllocateTensors; INT8 models)
 
 char g_buf[1024];
 
@@ -163,6 +165,7 @@ bool try_arena(uint32_t caps, size_t size, const char* loc) {
   if (g_interp->AllocateTensors() == kTfLiteOk) {
     g_arena_loc = loc;
     const TfLiteTensor* in = g_interp->input(0);
+    if (in->type == kTfLiteFloat32) return true;   // FP32 model: no quantization table
     int lo = in->type == kTfLiteUInt8 ? 0 : -128, hi = in->type == kTfLiteUInt8 ? 255 : 127;
     for (int p = 0; p < 256; p++) {       // same rule as src/tflite_utils.input_lut on the PC
       long q = static_cast<long>(std::floor(p / static_cast<double>(in->params.scale) + 0.5)) + in->params.zero_point;
@@ -275,29 +278,42 @@ void cmd_run(const char* line) {
   if (sscanf(line, "RUN %u %" SCNu32, &len, &crc) != 2) { reply("@ERR bad RUN syntax"); return; }
   if (!g_interp) { read_exact(nullptr, len); reply("@ERR no interpreter"); return; }
   TfLiteTensor* in = g_interp->input(0);
-  if (len != in->bytes) { read_exact(nullptr, len); reply("@ERR input needs %u bytes", (unsigned)in->bytes); return; }
-  if (in->type != kTfLiteInt8 && in->type != kTfLiteUInt8) { read_exact(nullptr, len); reply("@ERR input type"); return; }
-  // 1) data loading: receive the raw pixels straight into the input tensor buffer, check the CRC
+  const bool in_float = in->type == kTfLiteFloat32;
+  if (!in_float && in->type != kTfLiteInt8 && in->type != kTfLiteUInt8) {
+    read_exact(nullptr, len); reply("@ERR input type"); return;
+  }
+  const size_t pixels = in_float ? in->bytes / sizeof(float) : in->bytes;
+  if (len != pixels) { read_exact(nullptr, len); reply("@ERR input needs %u pixels", (unsigned)pixels); return; }
+  // 1) data loading: receive the raw pixels into the input tensor buffer, check the CRC. FP32 model: into the last
+  //    quarter of the float buffer, so that the conversion in 2) can run in place from the front.
+  uint8_t* px = in->data.uint8 + (in_float ? 3 * pixels : 0);
   int64_t t0 = esp_timer_get_time();
-  if (!read_exact(in->data.uint8, len)) { reply("@ERR input timeout"); return; }
-  if (esp_rom_crc32_le(0, in->data.uint8, len) != crc) { reply("@ERR input crc"); return; }
-  // 2) preprocessing: uint8 pixel -> quantized input value, in place
+  if (!read_exact(px, len)) { reply("@ERR input timeout"); return; }
+  if (esp_rom_crc32_le(0, px, len) != crc) { reply("@ERR input crc"); return; }
+  // 2) preprocessing, in place: INT8 model: uint8 pixel -> quantized input value; FP32 model: pixel -> float32.
+  //    (float i occupies bytes 4i..4i+3, which are below the not yet converted pixels 3N+i+1.. for every i < N)
   int64_t t1 = esp_timer_get_time();
-  uint8_t* px = in->data.uint8;
-  for (unsigned i = 0; i < len; i++) px[i] = static_cast<uint8_t>(g_lut[px[i]]);
+  if (in_float) {
+    float* f = in->data.f;
+    for (size_t i = 0; i < pixels; i++) { uint8_t v = px[i]; f[i] = static_cast<float>(v); }
+  } else {
+    for (unsigned i = 0; i < len; i++) px[i] = static_cast<uint8_t>(g_lut[px[i]]);
+  }
   // 3) pure inference
   int64_t t2 = esp_timer_get_time();
   TfLiteStatus st = g_interp->Invoke();
   int64_t t3 = esp_timer_get_time();
   if (st != kTfLiteOk) { reply("@ERR invoke failed"); return; }
-  // 4) postprocessing: dequantize, softmax, argmax (ties -> higher index, as on the PC)
+  // 4) postprocessing: dequantize (INT8), softmax, argmax (ties -> higher index, as on the PC)
   const TfLiteTensor* out = g_interp->output(0);
+  const bool out_float = out->type == kTfLiteFloat32;
   constexpr int kMaxOut = 64;
-  int count = out->type == kTfLiteInt8 ? static_cast<int>(out->bytes) : 0;
+  int count = out_float ? static_cast<int>(out->bytes / sizeof(float))
+                        : (out->type == kTfLiteInt8 ? static_cast<int>(out->bytes) : 0);
   if (count > kMaxOut) count = kMaxOut;
   float z[kMaxOut] = {}, zmax = -1e30f, sum = 0.f;
   for (int i = 0; i < count; i++) {
-    z[i] = (out->data.int8[i] - out->params.zero_point) * out->params.scale;
+    z[i] = out_float ? out->data.f[i] : (out->data.int8[i] - out->params.zero_point) * out->params.scale;
     if (z[i] > zmax) zmax = z[i];
   }
   for (int i = 0; i < count; i++) { z[i] = std::exp(z[i] - zmax); sum += z[i]; }
@@ -306,7 +322,10 @@ void cmd_run(const char* line) {
   int64_t t4 = esp_timer_get_time();
   int n = snprintf(g_buf, sizeof(g_buf), "@OUT %" PRId64 " %" PRId64 " %" PRId64 " %" PRId64 " %d %ld", t1 - t0,
                    t2 - t1, t3 - t2, t4 - t3, pred, count ? std::lround(z[pred] * 1e6) : 0L);
-  for (int i = 0; i < count && n < 900; i++) n += snprintf(g_buf + n, sizeof(g_buf) - n, " %d", out->data.int8[i]);
+  for (int i = 0; i < count && n < 900; i++) {
+    if (out_float) n += snprintf(g_buf + n, sizeof(g_buf) - n, " %.9g", static_cast<double>(out->data.f[i]));
+    else n += snprintf(g_buf + n, sizeof(g_buf) - n, " %d", out->data.int8[i]);
+  }
   g_buf[n++] = '\n';
   uart_write_bytes(kUart, g_buf, n);
 }

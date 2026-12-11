@@ -139,7 +139,10 @@ cd ..
 
 Run the PC evaluation (section 7) first: the board outputs are compared with `<artifact>_pc_outputs.csv`.
 The model is written to the board only when it differs from the one already there.
-FP32 models do not run on the board yet (the firmware accepts int8 inputs only).
+FP32 models run too (firmware "vww_bench 3"): `& $py scripts/mcu_run.py "$students/<run>_fp32.tflite"` (use the `ref`
+build; on the ESP-NN build the float ops use the same reference kernels). Evaluate the `_fp32` file on the PC first.
+The teacher's FP32 model is ~8.9 MB (flash partition 12 MB) and runs with the arena in PSRAM; it is slow, so start with
+`--bench-only`.
 To restore the professor's original firmware: `esptool write-flash 0 "D:\New folder\master_rad\esp32_backup\camera_test_full_flash_16MB.bin"`.
 
 ## 9. Order for a new model
