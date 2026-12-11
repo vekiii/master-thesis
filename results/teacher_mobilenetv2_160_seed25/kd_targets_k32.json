@@ -1,0 +1,84 @@
+{
+  "teacher": "teacher_mobilenetv2_160_seed25",
+  "teacher_path": "/content/drive/MyDrive/master_rad/models/teacher/teacher_mobilenetv2_160_seed25.keras",
+  "teacher_dtype": "float32",
+  "k_views": 32,
+  "aug_seed": 25,
+  "param_names": [
+    "flip",
+    "angle",
+    "brightness",
+    "contrast",
+    "saturation"
+  ],
+  "param_ranges": {
+    "flip_p": 0.5,
+    "rotation_deg": 10.0,
+    "brightness": 0.15,
+    "contrast": 0.2,
+    "saturation": 0.2
+  },
+  "n_train": 103705,
+  "row_order": "data/vww_96/id_train.npy (sorted by image_id)",
+  "files": [
+    "aug_params.npy",
+    "logits.npy",
+    "logits_clean.npy",
+    "image_id.npy",
+    "labels.npy"
+  ],
+  "teacher_test_check": {
+    "n": 8059,
+    "accuracy": 0.93386,
+    "precision": 0.95463,
+    "recall": 0.90263,
+    "f1": 0.9279,
+    "specificity": 0.96173,
+    "balanced_accuracy": 0.93218,
+    "confusion": {
+      "tp": 3430,
+      "fp": 163,
+      "tn": 4096,
+      "fn": 370
+    },
+    "roc_auc": 0.978
+  },
+  "summary": {
+    "teacher_train_acc_clean": 0.95014,
+    "teacher_train_acc_views_mean": 0.94804,
+    "teacher_train_acc_views_min_max": [
+      0.94723,
+      0.94871
+    ],
+    "share_images_decision_changes_between_views": 0.13265,
+    "mean_p_true_T1": 0.9161,
+    "mean_p_true_T4": 0.7593,
+    "logit_gap_person_minus_no_quantiles_5_25_50_75_95": [
+      -6.538,
+      -3.839,
+      -0.839,
+      7.568,
+      14.385
+    ],
+    "view_vs_clean_mean_abs_logit_gap_change": 1.0561,
+    "resolution_consistency_mean_abs_diff_grey_levels": {
+      "clean": 3.56,
+      "first_views": [
+        2.96,
+        2.9,
+        2.99,
+        3.03
+      ]
+    }
+  },
+  "targets_time_min_this_session": 40.7,
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "e95b87a Add knowledge distillation support with precomputed teacher outputs"
+  },
+  "session_time_s": 2668
+}

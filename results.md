@@ -68,6 +68,44 @@ With 93.4 % on the test split the teacher is ~17 pp above the original student, 
 Files: `results/teacher_mobilenetv2_160_seed25/training{.json,_history.csv,_curves.png}`; model on Drive in
 `models/teacher/`.
 
+### Teacher outputs for distillation, K = 32 views per training image (notebook 11, 2026-12-11)
+
+Nothing trained: the float32 teacher computes its logits for 32 augmentation views of every training image (one view =
+one draw of the 5 fixed augmentations, flip / rotation ±10° / brightness ±15 % / contrast and saturation ×0.8–1.2,
+always from the original image; parameter seed 25) and for the unaugmented image. Stored in
+`data/kd/teacher_mobilenetv2_160_seed25_k32_seed25/` (parameters (103,705, 32, 5), logits (103,705, 32, 2), ~95 MB),
+rows in the order of the 96×96 train arrays. Colab T4, float32, 40.7 min for 33 passes over the train split. git `e95b87a`.
+
+Check: on the clean test split the teacher reproduces notebook 02 exactly (accuracy 0.93386, TP/FP/TN/FN
+3430/163/4096/370). Same parameters applied at 160 and 96: after downscaling 160 → 96 the views differ by 2.9–3.0 grey
+levels on average, less than the unaugmented images (3.6), so both resolutions get the same augmentation.
+
+| Training images | n | Teacher error, clean | Teacher accuracy over the views | Decision changes between views | Mean P(true class), T = 1 | T = 4 |
+|---|---:|---:|---:|---:|---:|---:|
+| no person, no person annotation | 47,466 | 1.6 % | 0.975 | 10.5 % | 0.931 | 0.720 |
+| no person, tiny person (< 0.5 %) | 6,529 | 9.0 % | 0.890 | 28.9 % | 0.806 | 0.624 |
+| person, largest < 2 % of the image | 7,505 | 28.7 % | 0.739 | 39.4 % | 0.715 | 0.617 |
+| person, 2–10 % | 19,633 | 6.7 % | 0.939 | 14.3 % | 0.921 | 0.797 |
+| person, > 10 % | 22,572 | 1.7 % | 0.985 | 4.9 % | 0.979 | 0.896 |
+| all | 103,705 | 5.0 % | 0.948 | 13.3 % | 0.916 | 0.759 |
+
+**Analysis.**
+
+* The teacher fits the training set only slightly better than the test set (95.0 % vs 93.4 %), so its soft labels
+  are not just copies of the hard labels: 5 % of the training images get a confident "wrong" (or at least different)
+  teacher answer, and 4.3 % are wrong in most of their views.
+* The views matter: for 13.3 % of the images the teacher's decision changes between views, and the mean change of the
+  logit gap between a view and the clean image is 1.06. Using the clean-image logits for augmented student inputs
+  would have given mismatched targets for these images.
+* The uncertainty sits where expected: persons covering < 2 % of the image (teacher error 28.7 %, decision changes in
+  39 % of the images) and "no person" images that contain a person below the 0.5 % label threshold (9 % error, 29 %
+  changes). These are exactly the cases where the soft labels carry information the hard labels do not.
+* The teacher is asymmetric: very confident on persons (logit gap up to +14), less on "no person" (median gap of the
+  no-person images about −4). At T = 4 the soft target for a typical no-person image is ≈ 0.72, for a large person
+  ≈ 0.90, so distillation will push the student's no-person outputs toward lower confidence than the hard labels do.
+
+Files: `results/teacher_mobilenetv2_160_seed25/kd_targets_k32{.json,_preview.png}`; arrays on Drive (above).
+
 ### Student: EdgeDCNet9 original, 96×96 (notebook 03, 2026-12-08)
 
 Architecture as in the original repository, 11,366 parameters; head MaxPool2D(3×3) → Dropout(0.1) → Flatten →

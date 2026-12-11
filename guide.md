@@ -58,6 +58,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 02 `02_train_teacher` | T4 GPU | 01, push | teacher MobileNetV2 α=1.0 @160, two phases (frozen backbone, then fine-tuning) → `models/teacher/`, `results/teacher_mobilenetv2_160_seed25/` |
 | 03–10 `NN_train_edgedcnet9_*` | T4 GPU, ~40–60 min each | 01b, push | one student configuration each (see the README table); 96×96 arrays held in RAM → `models/student/<run>.keras`, `results/<run>/` |
 | 11 `11_teacher_kd_targets` | T4 GPU, ~30–45 min | 01, 01b, 02, push | for distillation, run once: 32 augmentation views per training image (5 parameters each) and the teacher's logits for every view → `data/kd/teacher_mobilenetv2_160_seed25_k32_seed25/` (~95 MB; `parts/` can be deleted afterwards); resumes by shard after a disconnect |
+| 12 `12_train_edgedcnet9_kd_hinton` | T4 GPU, ~45–60 min | 01b, 11, push | student 09 trained with Hinton KD (`KD_TEMPERATURE`, `KD_ALPHA` in the config cell; the run name follows them) → `models/student/<run>.keras`, `results/<run>/` |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

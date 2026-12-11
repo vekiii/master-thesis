@@ -68,6 +68,7 @@ MyDrive/master_rad/
 | 09 | [09_train_edgedcnet9_bn_rlr_stem8_ch128.ipynb](notebooks/09_train_edgedcnet9_bn_rlr_stem8_ch128.ipynb) | T4 GPU | 08 + block channels doubled at every downsampling: 8,16,16,32,32,64,64,128,128 |
 | 10 | [10_train_edgedcnet9_bn_rlr_stem8_ch128_res6.ipynb](notebooks/10_train_edgedcnet9_bn_rlr_stem8_ch128_res6.ipynb) | T4 GPU | 09 + block 8 stride 1 (last map 6×6 instead of 3×3) + GlobalMaxPooling2D head |
 | 11 | [11_teacher_kd_targets.ipynb](notebooks/11_teacher_kd_targets.ipynb) | T4 GPU | KD preparation, run once: K = 32 augmentation views per training image, teacher logits for every view (`src/kd.py`) → `data/kd/` |
+| 12 | [12_train_edgedcnet9_kd_hinton.ipynb](notebooks/12_train_edgedcnet9_kd_hinton.ipynb) | T4 GPU | 09 trained with Hinton KD (T = 4, α = 0.9 on the distillation term), teacher views from 11 |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on

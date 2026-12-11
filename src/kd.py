@@ -115,3 +115,115 @@ def softmax(z, t=1.0):
     z = z - z.max(-1, keepdims=True)
     e = np.exp(z)
     return e / e.sum(-1, keepdims=True)
+
+
+# ---- Distillation training (notebook 12 and later) ----------------------------------------------------------------
+
+def load_targets(kd_dir, id_train):
+    """(view params (N, K, 5), view logits (N, K, 2)) from notebook 11, checked against the 96x96 train ids."""
+    ids = np.load(os.path.join(kd_dir, 'image_id.npy'))
+    if not np.array_equal(ids, id_train):
+        raise ValueError('teacher outputs and the 96x96 train split have different image ids / order')
+    params = np.load(os.path.join(kd_dir, 'aug_params.npy'))
+    logits = np.load(os.path.join(kd_dir, 'logits.npy'))
+    if params.shape[:2] != logits.shape[:2] or params.shape[0] != len(ids):
+        raise ValueError(f'shape mismatch: params {params.shape}, logits {logits.shape}, ids {ids.shape}')
+    return params, logits
+
+
+def train_dataset(x, y, batch_size, seed):
+    """Like vww_data.array_dataset(training=True), but also yields the row index of every image (to look up its
+    stored views): batches of (image float32 [0, 255], label int32, row int32)."""
+    with tf.device('/CPU:0'):
+        images = tf.constant(x)
+        labels = tf.constant(y, dtype=tf.int32)
+    n = int(labels.shape[0])
+    idx = tf.data.Dataset.range(n).shuffle(n, seed=seed, reshuffle_each_iteration=True)
+    idx = idx.batch(batch_size, drop_remainder=True)
+    ds = idx.map(lambda i: (tf.cast(tf.gather(images, i), tf.float32), tf.gather(labels, i), tf.cast(i, tf.int32)),
+                 num_parallel_calls=AUTOTUNE)
+    return ds.prefetch(AUTOTUNE)
+
+
+def hinton_loss_parts(y, student_logits, teacher_logits, temperature):
+    """(CE with the true labels at T = 1, T^2 * KL(teacher_T || student_T)), both batch means (Hinton et al. 2015)."""
+    import tf_keras as keras
+    ce = tf.reduce_mean(keras.losses.sparse_categorical_crossentropy(y, student_logits, from_logits=True))
+    t = tf.cast(temperature, tf.float32)
+    log_pt = tf.nn.log_softmax(teacher_logits / t, axis=-1)
+    log_ps = tf.nn.log_softmax(student_logits / t, axis=-1)
+    kl = tf.reduce_mean(tf.reduce_sum(tf.exp(log_pt) * (log_pt - log_ps), axis=-1))
+    return ce, t * t * kl
+
+
+def _trainer_class():
+    import tf_keras as keras
+
+    class KDTrainer(keras.Model):
+        """Training wrapper: student + stored teacher views.
+
+        train_step: for every image one of its K views is drawn (seeded generator, part of the checkpoint), the view's
+        parameters augment the 96x96 image and the view's teacher logits are the soft target;
+        loss = alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * CE(y, student)  (alpha = weight of the
+        distillation term). Logged: loss (total), ce, kd, acc (train, augmented images).
+        test_step (validation, unaugmented): loss = CE with the true labels only, so val_loss is comparable with the
+        runs without distillation and drives early stopping / LR reduction as before.
+        """
+
+        def __init__(self, student, view_params, view_logits, temperature, alpha, seed, **kwargs):
+            super().__init__(**kwargs)
+            self.student = student
+            self.view_params = tf.constant(view_params, tf.float32)
+            self.view_logits = tf.constant(view_logits, tf.float32)
+            self.k = int(view_params.shape[1])
+            self.temperature = float(temperature)
+            self.alpha = float(alpha)
+            self.view_rng = tf.random.Generator.from_seed(int(seed))
+            self.loss_tracker = keras.metrics.Mean(name='loss')
+            self.ce_tracker = keras.metrics.Mean(name='ce')
+            self.kd_tracker = keras.metrics.Mean(name='kd')
+            self.acc_metric = keras.metrics.SparseCategoricalAccuracy(name='acc')
+
+        @property
+        def metrics(self):
+            return [self.loss_tracker, self.ce_tracker, self.kd_tracker, self.acc_metric]
+
+        def call(self, x, training=False):
+            return self.student(x, training=training)
+
+        def train_step(self, data):
+            x, y, rows = data
+            k = self.view_rng.uniform(tf.shape(rows), 0, self.k, dtype=tf.int32)
+            idx = tf.stack([rows, k], axis=1)
+            p = tf.gather_nd(self.view_params, idx)
+            teacher_logits = tf.gather_nd(self.view_logits, idx)
+            x = augment.VWWAugment.apply(x, augment.params_from_array(p))
+            with tf.GradientTape() as tape:
+                student_logits = self.student(x, training=True)
+                ce, kd = hinton_loss_parts(y, student_logits, teacher_logits, self.temperature)
+                loss = self.alpha * kd + (1.0 - self.alpha) * ce
+                if self.student.losses:
+                    loss += tf.add_n(self.student.losses)
+            grads = tape.gradient(loss, self.student.trainable_variables)
+            self.optimizer.apply_gradients(zip(grads, self.student.trainable_variables))
+            self.loss_tracker.update_state(loss)
+            self.ce_tracker.update_state(ce)
+            self.kd_tracker.update_state(kd)
+            self.acc_metric.update_state(y, student_logits)
+            return {m.name: m.result() for m in self.metrics}
+
+        def test_step(self, data):
+            import tf_keras as keras
+            x, y = data[0], data[1]
+            logits = self.student(x, training=False)
+            ce = tf.reduce_mean(keras.losses.sparse_categorical_crossentropy(y, logits, from_logits=True))
+            self.loss_tracker.update_state(ce)
+            self.acc_metric.update_state(y, logits)
+            return {'loss': self.loss_tracker.result(), 'acc': self.acc_metric.result()}
+
+    return KDTrainer
+
+
+def make_trainer(student, view_params, view_logits, temperature, alpha, seed, name='kd_trainer'):
+    """KDTrainer (see _trainer_class) around `student`; compile it with an optimizer only."""
+    return _trainer_class()(student, view_params, view_logits, temperature, alpha, seed, name=name)
