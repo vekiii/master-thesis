@@ -330,6 +330,50 @@ LR reductions after epochs 41, 65, 75, 89, 97 (1e-3 → 3.1e-5); the best epoch 
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### Student: EdgeDCNet9 … + channels 8…128 + internal resolution 6×6, 96×96 (notebook 10, 2026-12-11)
+
+One change against notebook 09 (the base): block 8 has stride 1 instead of 2, so blocks 8 and 9 work on a 6×6 map
+instead of 3×3 (strides 1, 2, 1, 2, 1, 2, 1, 1, 1). The head is GlobalMaxPooling2D (MaxPool2D(3×3) on a 6×6 map would
+give 2×2; on a 3×3 map GMP is identical to the old head, verified), so it still takes the maximum over all positions,
+now 36 instead of 9. Same channels and parameters (37,354 deployed); ~2.64 M MACs instead of ~1.93 M (+37 %, estimate);
+largest activation unchanged (48×48 stage). Dropout stays 0.1. git `24e260a`. Session 55 min.
+
+| Run | Epochs run | Best epoch | Best val loss | Val acc (best) | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|----------:|-----------:|
+| `edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25` (3×3) | 101 | 81 | 0.3928 | 0.8206 | 26.7 | 44.9 min |
+| `edgedcnet9_bn_rlr_stem8pad_ch128_res6_96_seed25` (6×6) | 99 | 79 | 0.3844 | 0.8263 | 29.9 | 49.3 min |
+
+LR reductions after epochs 58, 71, 87, 95 (1e-3 → 6.25e-5); the best epoch was at LR 2.5e-4.
+
+| LR | Epochs 09 | Val acc 09 | Train − val 09 | Epochs 10 | Val acc 10 | Train − val 10 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1e-3 | 1–41 | 0.749 | 0.8 pp | 1–58 | 0.766 | 0.4 pp |
+| 5e-4 | 42–65 | 0.812 | 0.8 pp | 59–71 | 0.819 | 0.8 pp |
+| 2.5e-4 | 66–75 | 0.817 | 1.2 pp | 72–87 | 0.823 | 1.0 pp |
+| 1.25e-4 | 76–89 | 0.819 | 1.4 pp | 88–95 | 0.825 | 1.1 pp |
+| 6.25e-5 | 90–97 | 0.819 | 1.5 pp | 96–99 | 0.825 | 1.3 pp |
+
+**Analysis.**
+
+* Accuracy on test is practically unchanged: 0.8185 vs 0.8170 (+0.15 pp, 12 images, well within one standard error of
+  ≈ 0.43 pp). Val is +0.57 pp (0.8263 vs 0.8206) and the best val loss is lower (0.3844 vs 0.3928); the threshold-free
+  ROC AUC rises on both splits (test 0.8975 vs 0.8934, val 0.9052 vs 0.9011). Direction consistent, size small.
+* The operating point moved toward persons, which was the target: recall 0.778 vs 0.763 (+1.45 pp, 55 fewer missed
+  persons), but specificity 0.855 vs 0.865 (−1.0 pp, 43 more false alarms), so accuracy is a wash. The finer final map
+  helps to find persons the 3×3 map missed; whether these are the small ones needs the per-person-size analysis.
+* No more overfitting than 09, rather less: train − val at the best epoch 0.73 pp (09: 1.12 pp), and lower at every
+  LR level. Taking the maximum over 36 instead of 9 positions does not make the model fit the training set more
+  closely; the dropout question from 09 is therefore not more urgent.
+* Learning: the model stays longer at LR 1e-3 (first cut after epoch 58 vs 41) with higher val accuracy there
+  (0.766 vs 0.749); val ≥ 0.82 at epoch 62 (09: 66).
+* Cost: +37 % MACs (≈ 2.64 M vs 1.93 M) for the same parameters and arena; on the GPU +12 % time per epoch. On the
+  MCU the latency of blocks 8–9 grows ~4×, the total by roughly a quarter to a third (to be measured).
+* Verdict: a small, consistent gain in val loss, AUC and recall, but no significant accuracy gain on test for ~37 %
+  more computation.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_res6_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
+model on Drive in `models/student/`.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
@@ -355,13 +399,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | Keras float32 | Colab T4 | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | FP32 `.tflite` | PC | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | INT8 PTQ `.tflite` | PC | 0.8147 | 0.8316 | 0.7613 | 0.7949 | 0.8624 | 0.8925 | 2893 / 586 / 3673 / 907 |
+| EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | Keras float32 | Colab T4 | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
