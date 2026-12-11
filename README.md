@@ -70,6 +70,7 @@ MyDrive/master_rad/
 | 11 | [11_teacher_kd_targets.ipynb](notebooks/11_teacher_kd_targets.ipynb) | T4 GPU | KD preparation, run once: K = 32 augmentation views per training image, teacher logits for every view (`src/kd.py`) → `data/kd/` |
 | 12 | [12_train_edgedcnet9_kd_hinton.ipynb](notebooks/12_train_edgedcnet9_kd_hinton.ipynb) | T4 GPU | 09 trained with Hinton KD (T = 4, α = 0.9 on the distillation term), teacher views from 11; selected on val CE |
 | 12b | [12b_train_edgedcnet9_kd_hinton_valkd.ipynb](notebooks/12b_train_edgedcnet9_kd_hinton_valkd.ipynb) | T4 GPU | as 12, but early stopping / LR plateau on the val KD loss (teacher logits of the clean val images, computed once) |
+| 13 | [13_train_edgedcnet9_kd_hinton_T2.ipynb](notebooks/13_train_edgedcnet9_kd_hinton_T2.ipynb) | T4 GPU | as 12b with T = 2 (α = 0.9, selected on the val KD loss) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
