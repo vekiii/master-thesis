@@ -149,3 +149,88 @@ def unfuse_batchnorm(model):
             layer.fused = False
             n += 1
     return n
+
+
+# Assistant (teacher assistant for TAKD, Mirzadeh et al. 2020): stem filters and stages (channels, blocks, stride of the
+# first block). Both reach ~300 k parameters at 96x96 and use the same stage resolutions as EdgeDCNet (48, 24, 12, 6).
+ASISTENT_CONFIGS = {
+    'cnn': (12, ((12, 2, 1), (24, 2, 2), (48, 2, 2), (80, 2, 2))),       # standard 3x3 convolutions
+    'ds': (16, ((32, 1, 1), (64, 2, 2), (128, 3, 2), (256, 4, 2))),      # depthwise separable (EdgeDCNet style)
+}
+
+
+def build_asistent(kind='cnn', input_size=96, dropout=0.2, stem_filters=None, stages=None, input_scale=1.0 / 255.0,
+                   name=None):
+    """The "asistent": a mid-size network between the teacher (MobileNetV2, 2.2 M) and the student (EdgeDCNet, 37 k).
+
+    Pre-activation residual network (He et al. 2016, "Identity Mappings in Deep Residual Networks"):
+    Rescaling(1/255) -> ZeroPadding2D(1) -> stem Conv 3x3 stride 2 (no BN/activation after it: the first block
+    pre-activates) -> stages of pre-activation blocks -> BN -> ReLU6 -> GlobalAveragePooling2D -> Dropout -> Dense(2)
+    logits.
+    kind 'cnn' block: BN -> ReLU6 -> Conv 3x3 (stride s) -> BN -> ReLU6 -> Conv 3x3.
+    kind 'ds'  block: BN -> ReLU6 -> DepthwiseConv 3x3 (stride s) -> BN -> ReLU6 -> Conv 1x1 (EdgeDCNet-style block).
+    Residual connection (x + F(x)) only in blocks whose output has the same shape as their input (stride 1, same
+    channels); blocks that downsample or change the channel count have no shortcut, so there are no 1x1 projection
+    convolutions (as in MobileNetV2). Stride-2 convs use ZeroPadding2D(1) + valid (symmetric, as in EdgeDCNet), stride-1
+    convs padding 'same'. No biases in the convolutions (BN), ReLU6 everywhere, Keras default initializers.
+    stem_filters / stages: override ASISTENT_CONFIGS[kind]; stages = ((channels, blocks, first stride), ...).
+    """
+    if kind not in ASISTENT_CONFIGS:
+        raise ValueError(kind)
+    d_stem, d_stages = ASISTENT_CONFIGS[kind]
+    stem_filters = stem_filters or d_stem
+    stages = stages or d_stages
+    L = keras.layers
+
+    def spatial(x, layer, stride, lname, **kw):
+        if stride == 1:
+            return layer(3, padding='same', use_bias=False, name=lname, **kw)(x)
+        x = L.ZeroPadding2D(name=f'{lname}_pad')(x)
+        return layer(3, strides=stride, padding='valid', use_bias=False, name=lname, **kw)(x)
+
+    def bn_relu(x, lname):
+        x = L.BatchNormalization(name=f'{lname}_bn')(x)
+        return L.ReLU(6.0, name=f'{lname}_relu6')(x)
+
+    inp = keras.Input((input_size, input_size, 3), name='image')
+    x = L.Rescaling(input_scale, name='scale_input')(inp)
+    x = spatial(x, lambda *a, **k: L.Conv2D(stem_filters, *a, **k), 2, 'stem')
+    c_in = stem_filters
+    for si, (c, n_blocks, first_stride) in enumerate(stages, 1):
+        for bi in range(1, n_blocks + 1):
+            s = first_stride if bi == 1 else 1
+            p = f's{si}b{bi}'
+            y = bn_relu(x, f'{p}_pre')
+            if kind == 'cnn':
+                y = spatial(y, lambda *a, **k: L.Conv2D(c, *a, **k), s, f'{p}_conv1')
+                y = bn_relu(y, f'{p}_mid')
+                y = spatial(y, lambda *a, **k: L.Conv2D(c, *a, **k), 1, f'{p}_conv2')
+            else:
+                y = spatial(y, L.DepthwiseConv2D, s, f'{p}_dw')
+                y = bn_relu(y, f'{p}_mid')
+                y = L.Conv2D(c, 1, use_bias=False, name=f'{p}_pw')(y)
+            x = L.Add(name=f'{p}_add')([x, y]) if (s == 1 and c == c_in) else y
+            c_in = c
+    x = bn_relu(x, 'final')
+    x = L.GlobalAveragePooling2D(name='gap')(x)
+    x = L.Dropout(dropout, name='dropout')(x)
+    out = L.Dense(2, dtype='float32', name='logits')(x)
+    return keras.Model(inp, out, name=name or f'asistent_{kind}_{input_size}')
+
+
+def deployed_param_count(model):
+    """Parameter count after BN folding, as in the INT8/FP32 .tflite.
+
+    A BN layer directly after a convolution folds into it (its 4 vectors vanish, the conv gets 1 bias per channel).
+    A BN after anything else (e.g. after an Add in a pre-activation network) cannot be folded and stays as a
+    per-channel scale and offset (2 values per channel)."""
+    conv_types = (keras.layers.Conv2D, keras.layers.DepthwiseConv2D)
+    total = 0
+    for layer in model.layers:
+        if isinstance(layer, keras.layers.BatchNormalization):
+            src = layer._inbound_nodes[0].inbound_layers
+            channels = int(layer.gamma.shape[0])
+            total += channels if isinstance(src, conv_types) else 2 * channels
+        else:
+            total += layer.count_params()
+    return total

@@ -24,6 +24,7 @@ project/
 ### Laptop scripts (project venv, run from the project root)
 
 Step-by-step commands for every part of the project: [guide.md](guide.md).
+Literature and reading list: [references.md](references.md); published VWW numbers: [results.md](results.md), "Benchmark results".
 
 | Script | Purpose |
 |--------|---------|
@@ -73,6 +74,8 @@ MyDrive/master_rad/
 | 13 | [13_train_edgedcnet9_kd_hinton_T2.ipynb](notebooks/13_train_edgedcnet9_kd_hinton_T2.ipynb) | T4 GPU | as 12b with T = 2 (α = 0.9, selected on the val KD loss) |
 | 14 | [14_train_edgedcnet9_kd_hinton_T4_a05.ipynb](notebooks/14_train_edgedcnet9_kd_hinton_T4_a05.ipynb) | T4 GPU | as 12b with α = 0.5 (T = 4, selected on the val KD loss) |
 | 15 | [15_train_edgedcnet9_bn_rlr_stem8_ch128_he.ipynb](notebooks/15_train_edgedcnet9_bn_rlr_stem8_ch128_he.ipynb) | T4 GPU | 09 + He initialization (`build_edgedcnet9(init='he')`; depthwise with the true fan_in 9), plain CE |
+| 16 | [16_train_asistent_cnn.ipynb](notebooks/16_train_asistent_cnn.ipynb) | T4 GPU | *asistent cnn*: teacher assistant @96, pre-activation residual net with standard 3×3 convs, ~305 k parameters, trained from scratch (`models.build_asistent('cnn')`) |
+| 17 | [17_train_asistent_ds.ipynb](notebooks/17_train_asistent_ds.ipynb) | T4 GPU | *asistent ds*: same with depthwise separable blocks (EdgeDCNet style), ~294 k parameters (`models.build_asistent('ds')`) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on

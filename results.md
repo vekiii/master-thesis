@@ -1066,3 +1066,68 @@ The INT8 teacher PC run with calibration v1 was made before the per-stage timing
 stages together, under other load); its stage split is not measured. PC: data transfer = copy into and out of the
 interpreter; load = reading the image from the cached array (the teacher's 160×160 array is memory-mapped, hence the
 occasional disk reads). Means over the 8,059 test images.
+
+## Benchmark results (published numbers for Visual Wake Words, collected 2026-12-12)
+
+Published VWW results for comparison with our models. Collected from the papers' text and tables; **many papers show
+their VWW accuracies only in figures** (VWW paper Fig. 3, MCUNet Fig. 9, MCUNetV2 Fig. 7, MLPerf Tiny Fig. 5), and those
+values are not copied here. The "Source status" column says how each number was obtained. Full references and links:
+`references.md`.
+
+**Comparability.** Our test split is COCO 2014 *minival* (8,059 images, person label = a person box > 0.5 % of the
+image), the standard split of the VWW paper. Chowdhery et al. and RNNPool evaluate on the same 8k images. MLPerf Tiny
+uses a differently labelled and preprocessed set (persons > 2.5 % of the image, and its test images overlap the
+training set, mlcommons/tiny issue #135); MicroNets, TI and Silicon Labs use yet other splits. Numbers from different
+splits, resolutions (often not stated) and devices are reference points, not a ranking. Wake Vision estimates the
+VWW label error rate at **7.8 %**, which limits the meaning of differences of a few tenths of a percent at the top.
+
+### Published models
+
+| Source | Model | Input | Accuracy | Params / size | MACs | Memory (peak RAM) | Device, latency | Split | Source status |
+|---|---|---|---:|---|---:|---|---|---|---|
+| Chowdhery et al. 2019 (VWW paper) | MobileNetV1 0.25, MobileNetV2 0.35, MNasNet 0.35 (QAT int8) | 96–224 | "> 85 %" for all three; "85–90 %" under 250 KB | 208 KB / 290 KB / 400 KB (8-bit) | < 60 M (constraint) | ≤ 250 KB | MbV1 0.25 on STM32F746 (CMSIS-NN): ~1.3 s (conv layers) | COCO minival 8k (= ours) | text; per-model values only in Fig. 3 |
+| Saha et al. 2020 (RNNPool), Table 2 | MobileNetV2-0.35x (VWW SOTA baseline) | not stated (sweep 96–224) | **90.20 %** | 296 K params | 53.2 M | ~250 KB | – | 8k val (= minival) | table, verbatim |
+| same | MobileNetV2-0.35x + last-layer RNNPool | not stated | **91.14 %** | 300 K | 53.4 M | – | – | same | table |
+| same | MobileNetV2-RNNPool (RNNPoolLayer + last layer) | not stated | 89.65 % | 259 K | 37.9 M | 33.68 KB (text) | – | same | table + text |
+| same | Average / max pooling replacing the first layers | not stated | 86.85 % / 86.92 % | 255 K | 31.9 M | – | – | same | table |
+| Banbury et al. 2021 (MicroNets), Table 4 | MicroNet-VWW-1 | grayscale (160×160 for medium MCU) | 88.03 % | flash 833 KB | 68 M (135.9 Mops) | 285.3 KB | STM32F746ZG: 1.133 s | COCO 2014 train/val (82,783 / 40,504) | table, verbatim |
+| same | MicroNet-VWW-3 | grayscale | 86.44 % | flash 458 KB | 22.6 M (45.2 Mops) | 133.7 KB | STM32F746ZG: 0.467 s | same | table |
+| same | MicroNet-VWW-4 | grayscale | 82.49 % | flash 416 KB | 18.9 M (37.7 Mops) | 118.7 KB | STM32F746ZG: 0.310 s | same | table |
+| same | MicroNet-VWW-2 | grayscale 50×50 | 78.1 % | flash 230 KB | 2.65 M (5.3 Mops) | 69.5 KB | STM32F446RE: 0.181 s; F746ZG: 0.079 s | same | table |
+| same (cited) | TFLM person detection example | grayscale | 76 % | flash 294 KB | – | 82.3 KB | F746ZG: 0.108 s | same | table |
+| same (cited) | ProxylessNAS (VWW challenge 2019 winner) / MSNet | not stated | 94.6 % / 95.13 % | flash 309 / 264 KB | – | 349.8 / 413.0 KB | STM32F767ZI: 7.5 / 8.5 s | not stated | table; evaluation set unclear |
+| Banbury et al. 2021 (MLPerf Tiny) | MobileNetV1 0.25 reference | 96×96 | "about 86 %"; closed-division target **80 %** | 325 KB (TFLM) | – | – | NUCLEO-L4R5ZI (Fig. 5 only) | MLPerf preprocessed COCO 2014 test | text, verbatim |
+| Lin et al. 2020 (MCUNet) | TinyNAS + TinyEngine vs MobileNetV2 / ProxylessNAS on TFLM | not stated | "higher accuracy" | – | – | 3.7× smaller peak | STM32F746: 2.4–3.4× faster | not stated | text; values only in Fig. 9 |
+| Lin et al. 2021 (MCUNetV2) | patch-based inference | not stated (96–256 search space) | **> 90 %** | – | – | **< 32 kB SRAM** | low-end MCU (e.g. STM32F410) | not stated | text; values only in Fig. 7 |
+| Silicon Labs MLTK (docs) | MobileNetV1 0.25 | 96×96 | float 85.4 % (AUC 0.931), int8 85.0 % (AUC 0.928) | `.tflite` 334 KB | 7.49 M | 156.5 KB runtime | EFR32xG24 78 MHz + MVP accelerator: 123 ms | "COCO14 train + val combined" | vendor docs |
+| TI Tiny ML ModelZoo (docs) | MobileNetV1 0.25 | 96×96 | float 84.7 %, QAT 85.1 % (val); int8 84.1 % | ~214 K params | – | RW 81 KB | AM13E230 (Cortex-M33 + NPU): 48.7 ms | COCO 2017 val (5,000) | vendor docs, partly from a summary |
+| STMicroelectronics (case study) | MobileNetV1 0.25 / MobileNetV2 0.35 | 96×96 / 128×128 | 85 % / 91 % | 214 KB weights (MbV1) | – | 40 KB activations (MbV1) | STM32H747 400 MHz: 36 ms / ~110 ms | "COCO subset" | search-result snippet only (page did not load) – verify |
+
+Wake Vision (Banbury et al., arXiv 2405.00892, v6) also retrains several TinyML models on VWW and reports their VWW
+test accuracy (Table 8; mean ± std over runs), e.g. MobileNetV2-0.25 88.3 %, MCUNet-320kB 86.0 %, MCUNet-5fps 82.6 %,
+MCUNet-10fps 80.8 %, MicroNets vww3 77.6 % / vww4 76.5 % / vww2 70.6 %, ColabNAS (7–45 KB flash) 70.7–77.3 %. These
+values came from a tool summary of the HTML page, not from a verbatim read: **verify against the PDF before citing**.
+
+### Our models in this context (same test split as Chowdhery et al. and RNNPool)
+
+| Model | Input | Test acc. (float) | Test acc. (INT8, ESP32-S3) | Deployed params | MACs | Arena | ESP32-S3 latency (ESP-NN) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| EdgeDCNet9 original (03) | 96×96 | 0.7593 | – | 11,366 | ~0.9 M | – | – |
+| 09 (BN, stem 8, channels 8…128) | 96×96 | 0.8170 | 0.8147 | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
+| 12b (09 + Hinton KD, T 4, α 0.9) | 96×96 | **0.8295** | **0.8264** | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
+| Teacher MobileNetV2 1.0 | 160×160 | 0.9339 | 0.9309 | ~2.21 M | – | 942 KB (PSRAM) | 660.6 ms |
+
+**Analysis.**
+
+* **Our teacher is in line with the published state of the art for VWW:** 93.4 % at 160×160 with 2.2 M parameters,
+  against 90–91 % for MobileNetV2-0.35x (~300 K parameters, RNNPool) and the 94.6–95.1 % reported for the 2019
+  challenge entries (ProxylessNAS, MSNet; evaluation set not stated in MicroNets).
+* **The student sits in a much smaller size class than the usual references.** The MLPerf Tiny / vendor reference
+  MobileNetV1 0.25 @96 reaches ~84–86 % with ~210 K parameters and 7.5 M MACs; 12b reaches 82.95 % (82.64 % INT8 on
+  the ESP32-S3) with **37 K parameters (~1/6) and 1.93 M MACs (~1/4)**. The closest published point in computation,
+  MicroNet-VWW-2 (2.65 M MACs, grayscale 50×50), reports 78.1 %; the TFLM person-detection example 76 %.
+* **The goal of 85 % for EdgeDCNet** (2026-12-12) means reaching the MobileNetV1-0.25 reference accuracy at a
+  fraction of its size: +2.05 pp over 12b in float.
+* The ~290 K-parameter "assistant" planned for teacher-assistant distillation is the size of MobileNetV2-0.35x,
+  which the literature puts at ~90 % on this split (resolution not stated in RNNPool's table; likely above 96×96).
+  At 96×96 a lower value (~86–88 %) is the realistic expectation.

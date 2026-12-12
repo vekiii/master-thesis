@@ -63,6 +63,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 13 `13_train_edgedcnet9_kd_hinton_T2` | T4 GPU, ~60–80 min | 01, 01b, 11, 12b (val teacher logits), push | as 12b with `KD_TEMPERATURE = 2.0` (run `..._kd_T2_a09_vkd_...`); other T / α: change the two config lines, the run name follows |
 | 14 `14_train_edgedcnet9_kd_hinton_T4_a05` | T4 GPU, ~60–80 min | 01, 01b, 11, 12b (val teacher logits), push | as 12b with `KD_ALPHA = 0.5` (run `..._kd_T4_a05_vkd_...`) |
 | 15 `15_train_edgedcnet9_bn_rlr_stem8_ch128_he` | T4 GPU, ~45–60 min | 01, 01b, push (`src/models.py` changed) | 09 + He init, `INIT = 'he'` (run `edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25`) |
+| 16 `16_train_asistent_cnn` | T4 GPU, ~1–2 h (estimate) | 01, 01b, push (`src/models.py` changed) | assistant with standard 3×3 convs (run `asistent_cnn_96_seed25`, model in `models/asistent/`) |
+| 17 `17_train_asistent_ds` | T4 GPU, ~1–2 h (estimate) | 01, 01b, push | assistant with depthwise separable blocks (run `asistent_ds_96_seed25`); 16 and 17 are independent (can run on two accounts at once) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
