@@ -607,6 +607,79 @@ Test accuracy by group (as in 12b):
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T2_a09_vkd_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### Student: EdgeDCNet9 (09) + Hinton KD, T = 4, α = 0.5, selected by the val KD loss, 96×96 (notebook 14, 2026-12-12)
+
+One change against notebook 12b (the KD base): α = 0.9 → 0.5 (α = weight of the distillation term; with the T² factor
+the KD term still carries ~70 % of the loss at α = 0.5, ~96 % at α = 0.9). T = 4, selection on the val KD loss
+(α·T²·KL + (1 − α)·CE on the clean val images, values not comparable across α), everything else as 12b. Session 70 min.
+
+| Run | Epochs run | Best epoch | Val CE (best) | Val acc (best) | Max val acc | s / epoch | Train time |
+|-----|-----------:|-----------:|--------------:|---------------:|------------:|----------:|-----------:|
+| 09 (CE) | 101 | 81 | 0.3928 | 0.8206 | 0.8211 | 26.7 | 44.9 min |
+| 12b (KD T 4, α 0.9) | 148 | 128 | 0.4275 | 0.8311 | 0.8337 | 26.0 | 64.2 min |
+| 13 (KD T 2, α 0.9) | 148 | 128 | 0.4015 | 0.8314 | 0.8335 | 26.8 | 66.0 min |
+| `edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a05_vkd_96_seed25` (14, KD T 4, α 0.5) | 133 | 113 | 0.4153 | 0.8295 | 0.8322 | 27.8 | 61.6 min |
+
+LR reductions after epochs 54, 94, 109, 121, 129; best epoch at LR 1.25e-4 (best val KD loss 0.7613). Val accuracy
+≥ 0.80 at epoch 27, ≥ 0.82 at 55, ≥ 0.83 at 106 (12b: 25 / 43 / 76).
+
+| LR | Epochs | Val acc | Train − val | Val CE |
+|---:|---:|---:|---:|---:|
+| 1e-3 | 1–54 | 0.777 | 0.4 pp | 0.532 |
+| 5e-4 | 55–94 | 0.822 | 1.1 pp | 0.434 |
+| 2.5e-4 | 95–109 | 0.828 | 1.4 pp | 0.422 |
+| 1.25e-4 | 110–121 | 0.829 | 1.5 pp | 0.419 |
+| 6.25e-5 … 3.1e-5 | 122–133 | 0.830 | 1.6 pp | 0.415 |
+
+Train accuracy at the best epoch 0.843 (on the augmented views), val 0.8295: gap 1.4 pp (12b 1.25 pp, 13 1.3 pp,
+09 1.1 pp).
+
+Calibration (test): mean confidence 0.885 at accuracy 0.826, ECE 0.060, NLL 0.430 (12b: ECE 0.071, NLL 0.446; 13:
+0.054 / 0.419; 09: 0.016 / 0.404); median |logit gap| 2.97 (12b 3.33, 09 1.87). Agreement with the teacher on test:
+85.0 % (12b 85.4 %).
+
+Paired comparison on test (McNemar, exact):
+
+| Pair | First right, second wrong | First wrong, second right | Δ accuracy | p |
+|---|---:|---:|---:|---:|
+| 09 vs 14 | 544 | 616 | +0.89 pp | 0.037 |
+| 12b vs 14 | 530 | 501 | −0.36 pp | 0.38 |
+| 13 vs 14 | 509 | 523 | +0.17 pp | 0.69 |
+
+Decision agreement 12b vs 14: 87.2 %.
+
+Test accuracy by group:
+
+| Group | n | 09 | 12b (T 4, α 0.9) | 13 (T 2, α 0.9) | 14 (T 4, α 0.5) |
+|---|---:|---:|---:|---:|---:|
+| person, largest < 2 % of the image | 584 | 0.536 | 0.565 | 0.553 | 0.555 |
+| person, 2–10 % | 1,465 | 0.782 | 0.818 | 0.799 | 0.795 |
+| person, > 10 % | 1,751 | 0.824 | 0.882 | 0.861 | 0.880 |
+| no person, tiny person | 501 | 0.776 | 0.761 | 0.731 | 0.755 |
+| no person, clean | 3,758 | 0.877 | 0.860 | 0.871 | 0.864 |
+
+**Analysis.**
+
+* **α = 0.5 does not improve the accuracy over α = 0.9.** Test 0.8259 vs 0.8295 (−0.36 pp, p = 0.38), val 0.8295 vs
+  0.8311 at the best epoch (maximum 0.8322 vs 0.8337). Against 09 the gain is +0.89 pp and still significant
+  (p = 0.037), between 13 (+0.72 pp) and 12b (+1.25 pp). Within one seed the three KD runs (T 4 / T 2, α 0.9 / 0.5)
+  are statistically indistinguishable from each other (pairwise p 0.19–0.69); all three beat 09 by ~0.7–1.3 pp.
+* **More weight on the true labels did not stop the transfer of the teacher's errors.** On images the teacher gets
+  wrong, 09 → 14 fixes 52 and adds 67 (net +15; 12b: +16); on images the teacher gets right 564 fixed, 477 new (net
+  −87; 12b: −117). Lowering α removes part of the useful transfer, not the harmful one: with the T² factor the
+  teacher's term still dominates the gradient, and on the ~5 % of training images where the teacher is wrong the CE
+  term is too weak to overrule it.
+* Calibration and operating point lie between 12b and 13 (ECE 0.060, median |logit gap| 2.97; recall 0.797,
+  specificity 0.851): α acts on the logit scale like T, not on the decisions.
+* **The student is capacity-limited, also under KD.** In all KD runs the train accuracy on the augmented views stops
+  at ~0.84 (teacher: 95 % on the clean training images) with a train − val gap of only 1.2–1.6 pp: the network cannot fit even
+  the training set well, so a better target signal (T, α) has little to act on. This closes the Hinton
+  hyperparameter group: T ∈ {2, 4} and α ∈ {0.5, 0.9} all give the same accuracy within the noise of one seed; 12b
+  stays the best KD result.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a05_vkd_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
+model on Drive in `models/student/`.
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
@@ -629,6 +702,7 @@ Test split (8,059 images); teacher = float32 MobileNetV2 @160 (0.9339, 533 error
 | 12 (KD T 4 α 0.9, val CE) | 1,473 | 354 | 1,119 | 76.0 % | 179 | 83.9 % |
 | **12b (KD T 4 α 0.9, val KD)** | **1,374** | 363 | **1,011** | **73.6 %** | 170 | **85.4 %** |
 | 13 (KD T 2 α 0.9, val KD) | 1,417 | 341 | 1,076 | 75.9 % | 192 | 84.3 % |
+| 14 (KD T 4 α 0.5, val KD) | 1,403 | 362 | 1,041 | 74.2 % | 171 | 85.0 % |
 
 What KD changed (09 → 12b, image by image):
 
@@ -661,7 +735,9 @@ Where the remaining errors of 12b lie (by the largest person's share of the imag
 * **KD transfers the teacher's knowledge – and some of its errors.** On images the teacher gets right, KD fixes 555
   errors of 09 and introduces 438 (net −117); on images the teacher gets wrong it does the opposite (net +16): the
   student moves toward the teacher on both, agreement rises from 83.7 % to 85.4 %. A lower α (more weight on the true
-  labels) is the natural test of whether the +16 can be avoided without losing the −117 (notebook 14, α = 0.5).
+  labels) is the natural test of whether the +16 can be avoided without losing the −117. Notebook 14 (α = 0.5)
+  answers no: net +15 on teacher-wrong images, −87 on teacher-right ones (09 → 14) – less of the useful transfer,
+  the same harmful one.
 * **Large churn behind a small net gain.** 09 → 12b changes the correctness of ~1,100 images to gain 101: the
   distilled student is a different model, not a corrected copy of 09. Seed variation is not yet measured, so part of
   the churn may be training noise.
@@ -705,13 +781,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | PC | 0.8265 | 0.8248 | 0.8026 | 0.8136 | 0.8479 | 0.9034 | 3050 / 648 / 3611 / 750 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8264 | 0.8246 | 0.8026 | 0.8134 | 0.8476 | 0.9034 | 3050 / 649 / 3610 / 750 |
 | EdgeDCNet9 (09) + Hinton KD T=2 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8242 | 0.8291 | 0.7900 | 0.8091 | 0.8547 | 0.9028 | 3002 / 619 / 3640 / 798 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.5, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8259 | 0.8272 | 0.7974 | 0.8120 | 0.8514 | 0.9037 | 3030 / 633 / 3626 / 770 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.

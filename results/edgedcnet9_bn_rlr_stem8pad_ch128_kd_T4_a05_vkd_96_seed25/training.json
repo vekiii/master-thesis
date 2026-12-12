@@ -1,0 +1,173 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a05_vkd_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, Hinton KD T=4 alpha=0.5)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a05_vkd_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "Hinton KD: alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.5,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator"
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) on the clean val images, teacher logits of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 133,
+    "best_epoch": 113,
+    "best_val_loss": 0.76132,
+    "best_val_acc": 0.82947,
+    "best_val_ce": 0.41525,
+    "mean_epoch_time_s": 27.8,
+    "total_train_time_min": 61.6,
+    "lr_at_best_epoch": 0.0001250000059371814,
+    "final_lr": 3.125000148429535e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 54,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 94,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 109,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 121,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 129,
+        "lr": 3.125000148429535e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.82947,
+      "precision": 0.8377,
+      "recall": 0.79902,
+      "f1": 0.8179,
+      "specificity": 0.8575,
+      "balanced_accuracy": 0.82826,
+      "confusion": {
+        "tp": 4413,
+        "fp": 855,
+        "tn": 5145,
+        "fn": 1110
+      },
+      "roc_auc": 0.91052
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.82591,
+      "precision": 0.82719,
+      "recall": 0.79737,
+      "f1": 0.81201,
+      "specificity": 0.85137,
+      "balanced_accuracy": 0.82437,
+      "confusion": {
+        "tp": 3030,
+        "fp": 633,
+        "tn": 3626,
+        "fn": 770
+      },
+      "roc_auc": 0.90374
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.82947,
+      "mean_confidence": 0.88865,
+      "ece": 0.05918,
+      "nll": 0.41525
+    },
+    "test": {
+      "accuracy": 0.82591,
+      "mean_confidence": 0.8853,
+      "ece": 0.05978,
+      "nll": 0.43026
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.84961,
+    "student_right_teacher_wrong": 171,
+    "student_wrong_teacher_right": 1041
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "e542872 Add Notebook 14 for EdgeDCNet9 with Hinton KD (T=4, \u03b1=0.5) and update results"
+  },
+  "session_time_s": 4170
+}
