@@ -1,0 +1,136 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, He init)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "He: truncated normal Var 2/fan_in (he_normal) for stem, 1x1 convs and Dense; depthwise Var 2/9 (VarianceScaling fan_out)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE (from logits)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 100,
+    "best_epoch": 80,
+    "best_val_loss": 0.40339,
+    "best_val_acc": 0.8135,
+    "mean_epoch_time_s": 26.2,
+    "total_train_time_min": 43.7,
+    "lr_at_best_epoch": 0.0002500000118743628,
+    "final_lr": 6.25000029685907e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 61,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 79,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 88,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 96,
+        "lr": 6.25000029685907e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.8135,
+      "precision": 0.83027,
+      "recall": 0.76788,
+      "f1": 0.79786,
+      "specificity": 0.8555,
+      "balanced_accuracy": 0.81169,
+      "confusion": {
+        "tp": 4241,
+        "fp": 867,
+        "tn": 5133,
+        "fn": 1282
+      },
+      "roc_auc": 0.8941
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.80978,
+      "precision": 0.81939,
+      "recall": 0.76526,
+      "f1": 0.7914,
+      "specificity": 0.8495,
+      "balanced_accuracy": 0.80738,
+      "confusion": {
+        "tp": 2908,
+        "fp": 641,
+        "tn": 3618,
+        "fn": 892
+      },
+      "roc_auc": 0.89096
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "a1748ef Add Notebook 15 for EdgeDCNet9 with He initialization and update model to support custom weight initialization"
+  },
+  "session_time_s": 3034
+}

@@ -680,6 +680,64 @@ Test accuracy by group:
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a05_vkd_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### Student: EdgeDCNet9 (09) + He initialization, 96×96 (notebook 15, 2026-12-12)
+
+One change against notebook 09 (the student base, plain CE, no distillation): the weight initialization,
+`build_edgedcnet9(init='he')`. Stem, 1×1 convs and Dense: He truncated normal, Var = 2 / fan_in (keras
+`he_normal`); depthwise 3×3: Var = 2 / 9 with the true fan_in 9 (`VarianceScaling(2, mode='fan_out')`, because Keras
+counts fan_in = 9·C for a (3, 3, C, 1) kernel). BN layers default. 09 used the Keras default GlorotUniform, which
+with ReLU6 gives 2–3× too small variance in the 1×1 convs and (C+1)× too small in the depthwise convs (up to 129× in
+block 9). Checked before the run: var·fan_in ≈ 2 in every layer; without BN the signal after block 9 is ~0.1 with He
+versus ~10⁻¹⁰ with Glorot. git `a1748ef`. Session 51 min.
+
+| Run | Epochs run | Best epoch | Val loss (best) | Val acc (best) | Max val acc | s / epoch | Train time |
+|-----|-----------:|-----------:|----------------:|---------------:|------------:|----------:|-----------:|
+| 09 (Glorot) | 101 | 81 | 0.3928 | 0.8206 | 0.8211 | 26.7 | 44.9 min |
+| `edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25` (15, He) | 100 | 80 | 0.4034 | 0.8135 | 0.8136 | 26.2 | 43.7 min |
+
+LR reductions after epochs 61, 79, 88, 96 (09: 41, 65, 75, 89, 97). Val accuracy ≥ 0.75 / 0.78 / 0.80 / 0.81 at
+epochs 21 / 28 / 50 / 66 (09: 13 / 21 / 30 / 42).
+
+| LR | 09: epochs | 09: val acc | 09: train − val | 15: epochs | 15: val acc | 15: train − val |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1e-3 | 1–41 | 0.749 | 0.8 pp | 1–61 | 0.752 | 0.3 pp |
+| 5e-4 | 42–65 | 0.812 | 0.8 pp | 62–79 | 0.807 | 1.2 pp |
+| 2.5e-4 | 66–75 | 0.817 | 1.2 pp | 80–88 | 0.812 | 1.4 pp |
+| 1.25e-4 | 76–89 | 0.819 | 1.4 pp | 89–96 | 0.812 | 1.6 pp |
+| ≤ 6.25e-5 | 90–101 | 0.819 | 1.5 pp | 97–100 | 0.812 | 1.7 pp |
+
+Test: accuracy 0.8098 (09: 0.8170, −0.72 pp), ROC AUC 0.891 (0.893), recall 0.765 (0.763), specificity 0.850
+(0.865). McNemar 09 vs 15: 618 images right only for 09, 560 only for 15, p = 0.097; decision agreement 85.4 %.
+
+| Group | n | 09 | 15 |
+|---|---:|---:|---:|
+| person, < 2 % of the image | 584 | 0.536 | 0.536 |
+| person, 2–10 % | 1,465 | 0.782 | 0.781 |
+| person, > 10 % | 1,751 | 0.824 | 0.829 |
+| no person, tiny person | 501 | 0.776 | 0.752 |
+| no person, clean | 3,758 | 0.877 | 0.862 |
+
+**Analysis.**
+
+* **He initialization does not help the BN student; if anything it is slightly worse** (test −0.72 pp, not
+  significant: p = 0.097; val −0.71 pp). The loss is entirely in specificity (−1.5 pp on clean no-person images,
+  −2.4 pp on no-person images with a tiny person); the person groups are unchanged.
+* **The expected benefit does not exist with BN.** He fixes the forward signal at initialization, but BN after every
+  convolution already renormalizes each layer, so the network computes the same function for any scale of the
+  weights. This confirms that the initial plateau of 03/04 was solved by BN (05), not by an initializer.
+* **Learning is slower.** 15 needs 50 epochs to reach val 0.80 (09: 30) and stays 61 epochs at LR 1e-3 (09: 41).
+  A plausible explanation (not separately tested): with BN the output is invariant to the weight scale, the gradient
+  scales with 1 / ‖w‖, and Adam's steps have a fixed size, so the *relative* update – the effective learning rate –
+  scales with 1 / ‖w‖ (van Laarhoven 2017; Hoffer et al. 2018). He makes the depthwise kernels √(C+1) = 3–11× larger
+  than Glorot (the 1×1 convs ~1.4–1.7×), i.e. the depthwise layers learn up to ~11× more slowly at the same LR. The
+  LR schedule then ends the run at a worse point.
+* Train accuracy at the best epoch stays at ~0.82–0.83 for both: the limit is the capacity, not the initialization.
+  Decision: 09 (Glorot) stays the student base; the He option stays in `build_edgedcnet9` (`init='he'`) for the
+  no-BN control (original + He) if needed for the thesis text.
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
+model on Drive in `models/student/`.
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
@@ -760,6 +818,7 @@ in the training notebook (not a deployable file).
 | Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
 | Teacher MobileNetV2 1.0 @160 | FP32 `.tflite` | PC | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite`, calib v1 (500 random) | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
 | EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
@@ -782,13 +841,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8264 | 0.8246 | 0.8026 | 0.8134 | 0.8476 | 0.9034 | 3050 / 649 / 3610 / 750 |
 | EdgeDCNet9 (09) + Hinton KD T=2 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8242 | 0.8291 | 0.7900 | 0.8091 | 0.8547 | 0.9028 | 3002 / 619 / 3640 / 798 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.5, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8259 | 0.8272 | 0.7974 | 0.8120 | 0.8514 | 0.9037 | 3030 / 633 / 3626 / 770 |
+| EdgeDCNet9 (09) + He initialization @96 | Keras float32 | Colab T4 | 0.8098 | 0.8194 | 0.7653 | 0.7914 | 0.8495 | 0.8910 | 2908 / 641 / 3618 / 892 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
@@ -904,6 +964,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | 09 (stem 8 + ch 8…128) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | 23.37 ms | 23.91 ms | 85,148 B | internal SRAM | 79,832 B |
 | 10 (09 + 6×6 internal res.) @96 | INT8 | ESP-NN | 0.8166 | 8059 / 8059 | 8048 / 8059 (max 1 LSB) | 28.11 ms | 28.67 ms | 85,052 B | internal SRAM | 80,704 B |
 | 12b (09 + Hinton KD T = 4) @96 | INT8 | ESP-NN | 0.8264 | 8058 / 8059 | 8031 / 8059 (max 1 LSB) | 23.36 ms | 23.93 ms | 85,148 B | internal SRAM | 82,120 B |
+| Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 
 **09, INT8, ESP-NN (2026-12-11).**
 
@@ -953,6 +1014,24 @@ Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_res6_96_seed25/int8_mcu_espnn{.
 
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_96_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
 
+**Teacher MobileNetV2 1.0 @160, INT8, ESP-NN (2026-12-12).**
+
+* **Same decisions as the PC on all 8,059 images** (accuracy 0.9309, ROC AUC 0.9760, confusion matrix identical);
+  raw outputs identical on 8,058, 1 LSB on one image. The 2.7 MB model runs memory-mapped from flash without
+  problems.
+* **Latency 660.6 ms per inference** (bench, std 4 µs), ~1.5 inferences/s. Against the students on the same
+  firmware: **28× slower than 09/12b** (23.4 ms), with a 34× larger model (2.72 MB vs 80 KB) and an 11× larger arena.
+* **Arena 942 KB – does not fit the internal SRAM** (largest free internal block 287 KB), so it is placed in the
+  8 MB octal PSRAM (7 MB reserved). The students' 85 KB arena stays in internal SRAM. Part of the teacher's latency is
+  likely the PSRAM access for activations (not separated here; a forced-PSRAM run of a student would measure it).
+* Per image in the test loop: 1,055 ms in total, of which 661 ms inference, 386 ms the UART receive of the
+  76,800-byte image, 3.5 ms preprocessing; the whole test took 2.4 h.
+* **For the thesis:** this is the accuracy–cost trade-off that distillation has to bridge. The teacher is 10.4 pp
+  more accurate than 12b in INT8 (0.9309 vs 0.8264) but needs 28× the time and does not fit the internal memory;
+  12b keeps 1.17 pp of the gain over 09 at zero cost on the device.
+
+Files: `results/teacher_mobilenetv2_160_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
+
 ## Timing (ms per image)
 
 Measured per image and per stage, so the pure inference time is separate from data handling:
@@ -972,6 +1051,7 @@ the per-image values are means over the test images. PC values describe the lapt
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ, calib v1 | PC | TFLite ref | – | – | – | – | – | – | – | – |
 | Teacher MobileNetV2 1.0 @160 | FP32 | PC | TFLite ref | 0.059 | 0.039 | 0.209 | 87.08 | – | 0.059 | – | – |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ | PC | TFLite ref | 0.890 | 0.021 | 0.211 | 93.38 | – | 0.062 | – | – |
+| Teacher MobileNetV2 1.0 @160 | INT8 PTQ | ESP32-S3 | ESP-NN | 1.180 | 389.43 (rx 385.62 + link 3.81) | 3.463 | 661.23 | 660.59 ± 0.004 | 0.058 | 942,092 | PSRAM |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | FP32 | PC | TFLite ref | 0.014 | 0.006 | 0.067 | 1.854 | – | 0.012 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | PC | TFLite ref | 0.050 | 0.004 | 0.071 | 2.181 | – | 0.014 | – | – |
 | EdgeDCNet9 stem 8 + ch 8…128 @96 | INT8 PTQ | ESP32-S3 | ESP-NN | 0.158 | 144.65 (rx 139.18 + link 5.48) | 1.156 | 23.91 | 23.37 ± 0.007 | 0.043 | 85,148 | internal SRAM |
