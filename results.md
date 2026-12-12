@@ -738,6 +738,65 @@ Test: accuracy 0.8098 (09: 0.8170, −0.72 pp), ROC AUC 0.891 (0.893), recall 0.
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### Assistant: "asistent cnn", pre-activation residual CNN with standard 3×3 convolutions, 96×96 (notebook 16, 2026-12-12)
+
+First of the two teacher-assistant candidates (TAKD, Mirzadeh et al. 2020), trained from scratch with plain CE, same
+protocol as 09 (Adam 1e-3, batch 128, LR plateau, early stopping on val loss with patience 20, same augmentations,
+seed 25). `build_asistent('cnn')`: Rescaling → stem Conv 3×3 stride 2 (padded, 12 filters) → 48×48 → four stages of
+pre-activation blocks (BN → ReLU6 → Conv 3×3 → BN → ReLU6 → Conv 3×3): 48×48×12 ×2, 24×24×24 ×2, 12×12×48 ×2,
+6×6×80 ×2; residual addition only where the shape is unchanged (5 additions, no 1×1 shortcut convolutions) → BN →
+ReLU6 → GAP → Dropout 0.2 → Dense(2) logits. 306,422 Keras parameters, **304,594 deployed** (8.2× 09), ~41 M MACs
+(21× 09). git `c617f0d`. Session 59 min.
+
+| Run | Epochs run | Best epoch | Val loss (best) | Val acc (best) | Max val acc | s / epoch | Train time |
+|-----|-----------:|-----------:|----------------:|---------------:|------------:|----------:|-----------:|
+| 09 (student base) | 101 | 81 | 0.3928 | 0.8206 | 0.8211 | 26.7 | 44.9 min |
+| `asistent_cnn_96_seed25` (16) | 57 | 37 | 0.3220 | 0.8602 | 0.8664 (epoch 55) | 56.2 | 53.4 min |
+
+LR reductions after epochs 33, 45, 53. Train / val accuracy: epoch 10 0.817 / 0.817, epoch 25 0.860 / 0.856, best
+epoch 37 0.881 / 0.860, last epoch 57 0.906 / 0.863.
+
+Test (8,059 images), Keras float32: **accuracy 0.8564**, precision 0.8575, recall 0.8342, F1 0.8457, specificity
+0.8763, ROC AUC 0.9293; confusion TP/FP/TN/FN 3170 / 527 / 3732 / 630. Calibration: mean confidence 0.872, ECE 0.018,
+NLL 0.335.
+
+McNemar (exact, test): against 09 the assistant alone is right on 764 images, 09 alone on 446 (+3.94 pp, p = 5·10⁻²⁰);
+against 12b 674 / 457 (+2.69 pp, p = 1·10⁻¹⁰); against the teacher (float, 160×160) the teacher alone is right on 809,
+the assistant alone on 185 (−7.75 pp).
+
+| Test accuracy by group | 09 | 12b | **asistent cnn** | Teacher |
+|---|---:|---:|---:|---:|
+| No person, clean (3,758) | 0.877 | 0.860 | **0.887** | 0.974 |
+| No person, tiny person < 0.5 % (501) | 0.776 | 0.760 | **0.798** | 0.868 |
+| Person < 2 % (584) | 0.536 | 0.565 | **0.610** | 0.656 |
+| Person 2–10 % (1,465) | 0.782 | 0.818 | **0.837** | 0.911 |
+| Person > 10 % (1,751) | 0.824 | 0.882 | **0.907** | 0.978 |
+
+**Analysis.**
+
+* **The assistant does what it was built for: it sits between the student and the teacher.** 85.64 % on the test
+  split, +3.94 pp over 09 and +2.69 pp over the best distilled student 12b (both highly significant), −7.75 pp to the
+  teacher. On the 09 → teacher scale it covers 34 % of the gap ((85.64 − 81.70) / (93.39 − 81.70)), with the same
+  96×96 input as the student, no pretraining and no distillation. It is at the level of the MLPerf Tiny reference
+  MobileNetV1 0.25 (~85–86 %) and above the 85 % target set for EdgeDCNet – but with 8× the student's parameters and
+  21× its MACs, so it is a reference point and a teacher, not the answer to the target.
+* **It is better in every group**, most in the groups where capacity was suspected: large persons +8.3 pp over 09
+  (0.907) and persons < 2 % +7.4 pp (0.610, already close to the teacher's 0.656 at 160×160). On clean no-person
+  images the gain is only +1.0 pp (0.887 against the teacher's 0.974): false alarms on animals and person-like scenes
+  remain the largest single block of errors (426 of 1,157). Recognizing "what is not a person" seems to need more
+  than 300 K parameters trained from scratch on ~100 K images – the teacher has ImageNet pretraining.
+* **First model with clear overfitting.** Train and val accuracy are equal up to epoch ~25; at the best epoch the gap
+  is 2.1 pp and at the end 4.3 pp (0.906 / 0.863). The val loss reaches its minimum at epoch 37 and then rises,
+  while val accuracy keeps creeping up to 0.866 at epoch 55, so early stopping on val loss ends training after 57
+  epochs (09: 101). Regularization (dropout, weight decay, stronger augmentation) would probably add a little here;
+  distillation itself is a regularizer, so the assistant is a better candidate to gain from KD than the student,
+  which is exactly question (a) of the TAKD plan.
+* **Well calibrated** (ECE 0.018, like 09), so its soft labels for the student will not carry the over-confidence
+  seen in the distilled students.
+* Errors split (★ table): 1,157 errors, 348 shared with the teacher, 809 (69.9 %) on images the teacher gets right;
+  agreement with the teacher 87.7 % (09: 83.7 %, 12b: 85.4 %).
+* Not measured on the ESP32-S3 yet; with ~41 M MACs it would be roughly an order of magnitude slower than 09.
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
@@ -761,6 +820,7 @@ Test split (8,059 images); teacher = float32 MobileNetV2 @160 (0.9339, 533 error
 | **12b (KD T 4 α 0.9, val KD)** | **1,374** | 363 | **1,011** | **73.6 %** | 170 | **85.4 %** |
 | 13 (KD T 2 α 0.9, val KD) | 1,417 | 341 | 1,076 | 75.9 % | 192 | 84.3 % |
 | 14 (KD T 4 α 0.5, val KD) | 1,403 | 362 | 1,041 | 74.2 % | 171 | 85.0 % |
+| asistent cnn (no KD, 304 K params) | 1,157 | 348 | 809 | 69.9 % | 185 | 87.7 % |
 
 What KD changed (09 → 12b, image by image):
 
@@ -799,6 +859,25 @@ Where the remaining errors of 12b lie (by the largest person's share of the imag
 * **Large churn behind a small net gain.** 09 → 12b changes the correctness of ~1,100 images to gain 101: the
   distilled student is a different model, not a corrected copy of 09. Seed variation is not yet measured, so part of
   the churn may be training noise.
+* **What the student-only errors look like (inspection, 2026-12-12).** Finer size bins (persons, 12b / teacher error
+  rate): < 2 % 0.435 / 0.344; 2–5 % 0.221 / 0.115; 5–10 % 0.148 / 0.066; 10–20 % 0.124 / 0.030; 20–40 % 0.110 /
+  0.017; 40–70 % 0.114 / 0.010. The student keeps an ~11–12 % miss rate on persons covering 10–70 % of the image,
+  where the teacher is almost perfect; single-person images are the worst (12b 15.4 % vs 5.3 % with ≥ 6 persons).
+  These errors are confident, not boundary cases: 62 % of the student-only misses of large persons have
+  P(person) < 0.2, and half of the student-only false alarms on clean images have P(person) > 0.8. A random sample
+  of 24 + 24 such images (12b wrong, teacher right) shows two patterns:
+  - *Missed "large" persons* are mostly **partial persons** (15 of 24): hands holding food or a phone, legs only,
+    backs of heads, a torso with a tie, a back in bed. The COCO box of an arm or of legs reaching across the image is
+    large, so `max_person_frac` is high although no body or face is visible. The rest are whole persons in unusual
+    views (children with a teddy bear, a skateboarder against the sky, an old black-and-white photo).
+  - *False alarms on clean images* are **animals and person-like objects** (8 + 1 of 24: dogs, cats, elephants, a
+    sheep, a dog in a costume, dressed teddy bears) and **scenes where people usually are** (14 of 24: streets with
+    traffic lights, offices with desks and monitors, rooms, a station, a kitchen, a luggage hall, bicycles and
+    motorcycles).
+  The small student relies on coarse cues – a body-like shape (four-legged animals) and the scene context – instead of
+  recognizing human parts; the ImageNet-pretrained teacher at 160×160 separates them. These are recognition
+  (capacity / features) errors, not resolution errors, which supports the capacity direction (assistant, larger
+  student) over a higher early resolution for these groups.
 * For the thesis: the upper bound for this teacher is not 93.4 % but set by the shared errors; if the student fixed
   all its student-only errors it would reach (8,059 − 363) / 8,059 = 95.5 % on test, i.e. above the teacher. The
   realistic target is much lower; the table quantifies how far each KD variant moves toward it.
@@ -842,13 +921,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + Hinton KD T=2 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8242 | 0.8291 | 0.7900 | 0.8091 | 0.8547 | 0.9028 | 3002 / 619 / 3640 / 798 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.5, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8259 | 0.8272 | 0.7974 | 0.8120 | 0.8514 | 0.9037 | 3030 / 633 / 3626 / 770 |
 | EdgeDCNet9 (09) + He initialization @96 | Keras float32 | Colab T4 | 0.8098 | 0.8194 | 0.7653 | 0.7914 | 0.8495 | 0.8910 | 2908 / 641 / 3618 / 892 |
+| asistent cnn (pre-act residual CNN, 304 K params) @96 | Keras float32 | Colab T4 | 0.8564 | 0.8575 | 0.8342 | 0.8457 | 0.8763 | 0.9293 | 3170 / 527 / 3732 / 630 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
@@ -1115,6 +1195,7 @@ values came from a tool summary of the HTML page, not from a verbatim read: **ve
 | EdgeDCNet9 original (03) | 96×96 | 0.7593 | – | 11,366 | ~0.9 M | – | – |
 | 09 (BN, stem 8, channels 8…128) | 96×96 | 0.8170 | 0.8147 | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
 | 12b (09 + Hinton KD, T 4, α 0.9) | 96×96 | **0.8295** | **0.8264** | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
+| asistent cnn (16, teacher assistant) | 96×96 | 0.8564 | – | 304,594 | ~41 M | – | – |
 | Teacher MobileNetV2 1.0 | 160×160 | 0.9339 | 0.9309 | ~2.21 M | – | 942 KB (PSRAM) | 660.6 ms |
 
 **Analysis.**
