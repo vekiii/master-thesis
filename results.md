@@ -607,6 +607,68 @@ Test accuracy by group (as in 12b):
 Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T2_a09_vkd_96_seed25/{training.json,training_history.csv,training_curves.png,test_outputs_float32.csv}`;
 model on Drive in `models/student/`.
 
+### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
+
+> **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
+> distilled student (12b, KD T = 4, α = 0.9), only 363 (26 %) are on images that the teacher also gets wrong; **1,011
+> (74 %) are on images the teacher classifies correctly.** The same holds without distillation (09: 76 % of 1,475
+> errors). The teacher's own errors (533) form a hard core that the student rarely solves (12b is right on 170 of
+> them), but they are only a quarter of the student's errors. The teacher therefore "knows" the correct answer for
+> three quarters of what the student still gets wrong: in principle this is the part a better transfer of knowledge
+> can still recover. Hinton KD so far recovers only a small part of it (09 → 12b: 1,128 → 1,011 errors where the
+> teacher is right, −117 net), so the limit of the current student is not the teacher's knowledge but how much of it
+> a 37 k-parameter network at 96×96 can absorb.
+
+Test split (8,059 images); teacher = float32 MobileNetV2 @160 (0.9339, 533 errors); per-image outputs from
+`test_outputs_float32.csv` and `results/teacher_mobilenetv2_160_seed25/fp32_pc_outputs.csv`.
+
+| Student | Errors | Both wrong | Student wrong, teacher right | Share of student errors where the teacher is right | Student right, teacher wrong | Decision agreement with teacher |
+|---|---:|---:|---:|---:|---:|---:|
+| 09 (no KD) | 1,475 | 347 | 1,128 | 76.5 % | 186 | 83.7 % |
+| 10 (no KD, 6×6) | 1,463 | 334 | 1,129 | 77.2 % | 199 | 83.5 % |
+| 12 (KD T 4 α 0.9, val CE) | 1,473 | 354 | 1,119 | 76.0 % | 179 | 83.9 % |
+| **12b (KD T 4 α 0.9, val KD)** | **1,374** | 363 | **1,011** | **73.6 %** | 170 | **85.4 %** |
+| 13 (KD T 2 α 0.9, val KD) | 1,417 | 341 | 1,076 | 75.9 % | 192 | 84.3 % |
+
+What KD changed (09 → 12b, image by image):
+
+| Images | 09 wrong → 12b right | 09 right → 12b wrong | Net |
+|---|---:|---:|---:|
+| teacher right (7,526) | 555 | 438 | **−117 errors** |
+| teacher wrong (533) | 53 | 69 | **+16 errors** |
+
+Where the remaining errors of 12b lie (by the largest person's share of the image, `max_person_frac`):
+
+| Group | Images | Teacher errors | 12b errors | 12b wrong, teacher right | Both wrong |
+|---|---:|---:|---:|---:|---:|
+| no person, clean | 3,758 | 97 | 527 | **481** | 46 |
+| no person, tiny person (< 0.5 %) | 501 | 66 | 120 | 82 | 38 |
+| person, < 2 % of the image | 584 | 201 | 254 | 100 | **154** |
+| person, 2–10 % | 1,465 | 130 | 267 | 169 | 98 |
+| person, > 10 % | 1,751 | 39 | 206 | **179** | 27 |
+
+**Analysis.**
+
+* **Two kinds of errors.** (a) *Shared errors* (363 for 12b) concentrate on tiny persons: in the < 2 % group the
+  teacher itself fails on 201 of 584 images and 154 of the student's 254 errors there are shared. These are hard or
+  label-ambiguous images (a person near the 0.5 % threshold, small at 160×160 and almost invisible at 96×96); no
+  amount of distillation from this teacher can fix them. (b) *Student-only errors* (1,011) are where the knowledge
+  exists but is not transferred.
+* **The student-only errors are not the tiny persons.** Most of them are on clean no-person images (481: false
+  alarms) and on large persons (179 of the 206 errors on persons covering > 10 % of the image). These are "easy" for
+  the teacher. This points at capacity and resolution of the student, not at missing information, as the main limit:
+  the largest recoverable reserve lies in the classes the teacher finds easiest.
+* **KD transfers the teacher's knowledge – and some of its errors.** On images the teacher gets right, KD fixes 555
+  errors of 09 and introduces 438 (net −117); on images the teacher gets wrong it does the opposite (net +16): the
+  student moves toward the teacher on both, agreement rises from 83.7 % to 85.4 %. A lower α (more weight on the true
+  labels) is the natural test of whether the +16 can be avoided without losing the −117 (notebook 14, α = 0.5).
+* **Large churn behind a small net gain.** 09 → 12b changes the correctness of ~1,100 images to gain 101: the
+  distilled student is a different model, not a corrected copy of 09. Seed variation is not yet measured, so part of
+  the churn may be training noise.
+* For the thesis: the upper bound for this teacher is not 93.4 % but set by the shared errors; if the student fixed
+  all its student-only errors it would reach (8,059 − 363) / 8,059 = 95.5 % on test, i.e. above the teacher. The
+  realistic target is much lower; the table quantifies how far each KD variant moves toward it.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
