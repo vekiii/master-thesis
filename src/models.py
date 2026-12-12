@@ -53,7 +53,7 @@ EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
 
 def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, batchnorm=False,
                      head='maxpool', stem_filters=3, stem_pad=False, channels=EDGEDCNET9_CHANNELS,
-                     strides=EDGEDCNET9_STRIDES, name=None):
+                     strides=EDGEDCNET9_STRIDES, init='glorot', name=None):
     """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
 
     Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
@@ -82,6 +82,12 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
             gets channels[-1] inputs.
     strides: strides of the 9 blocks' depthwise convs (original 1,2,1,2,1,2,1,2,1). Changing a 2 to 1 keeps a higher
             internal resolution from that block on (no weights change).
+    init: 'glorot' = original (Keras default GlorotUniform in every layer); 'he' = modification: He (Kaiming)
+            initialization, truncated normal with variance 2 / fan_in, for the stem, the 1x1 convs and the Dense
+            layer (keras he_normal). For the depthwise convs the true fan_in is 9 (each output sees a 3x3 window of
+            ONE channel), but Keras counts 9·C for a (3, 3, C, 1) kernel; there VarianceScaling(2, mode='fan_out')
+            is used, whose fan_out = 9 x depth_multiplier = 9, i.e. variance 2 / 9 (He with the correct fan_in).
+            BN layers keep their defaults (gamma 1, beta 0).
     """
     if len(channels) != len(strides):
         raise ValueError((channels, strides))
@@ -89,7 +95,14 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         raise ValueError(output)
     if head not in ('maxpool', 'gap', 'gmp'):
         raise ValueError(head)
+    if init not in ('glorot', 'he'):
+        raise ValueError(init)
     L = keras.layers
+    if init == 'he':
+        kinit = lambda: keras.initializers.VarianceScaling(2.0, 'fan_in', 'truncated_normal')      # = he_normal
+        dwinit = lambda: keras.initializers.VarianceScaling(2.0, 'fan_out', 'truncated_normal')    # fan_out = 9
+    else:
+        kinit = dwinit = lambda: 'glorot_uniform'                                                   # Keras default
 
     def bn(x, layer_name):
         return L.BatchNormalization(name=layer_name)(x) if batchnorm else x
@@ -98,14 +111,16 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
     x = L.Rescaling(input_scale, name='scale_input')(inp)
     if stem_pad:
         x = L.ZeroPadding2D(name='stem_pad')(x)
-    x = L.Conv2D(stem_filters, 3, strides=2, padding='valid', use_bias=False, name='stem')(x)
+    x = L.Conv2D(stem_filters, 3, strides=2, padding='valid', use_bias=False, kernel_initializer=kinit(),
+                 name='stem')(x)
     x = bn(x, 'stem_bn')
     for i, (s, c) in enumerate(zip(strides, channels), 1):
         x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
-        x = L.DepthwiseConv2D(3, strides=s, padding='valid', use_bias=False, name=f'b{i}_dw')(x)
+        x = L.DepthwiseConv2D(3, strides=s, padding='valid', use_bias=False, depthwise_initializer=dwinit(),
+                               name=f'b{i}_dw')(x)
         x = bn(x, f'b{i}_dw_bn')
         x = L.ReLU(6.0, name=f'b{i}_dw_relu6')(x)
-        x = L.Conv2D(c, 1, padding='same', use_bias=False, name=f'b{i}_pw')(x)
+        x = L.Conv2D(c, 1, padding='same', use_bias=False, kernel_initializer=kinit(), name=f'b{i}_pw')(x)
         x = bn(x, f'b{i}_pw_bn')
         x = L.ReLU(6.0, name=f'b{i}_pw_relu6')(x)
     if head == 'maxpool':
@@ -115,7 +130,7 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
     else:
         x = (L.GlobalAveragePooling2D(name='gap') if head == 'gap' else L.GlobalMaxPooling2D(name='gmp'))(x)
         x = L.Dropout(dropout, name='dropout')(x)
-    out = L.Dense(2, activation='sigmoid' if output == 'sigmoid' else None, dtype='float32',
+    out = L.Dense(2, activation='sigmoid' if output == 'sigmoid' else None, dtype='float32', kernel_initializer=kinit(),
                   name='probs' if output == 'sigmoid' else 'logits')(x)
     return keras.Model(inp, out, name=name or f'edgedcnet9_{output}_{input_size}')
 

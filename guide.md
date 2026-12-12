@@ -62,6 +62,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 12b `12b_train_edgedcnet9_kd_hinton_valkd` | T4 GPU, ~45–70 min | 01, 01b, 11, push | as 12, selected on the val KD loss (`KD_VAL_LOSS = 'kd'`, run name `..._vkd_...`); the first run also computes the teacher's val logits (`val_logits_clean.npy` in `data/kd/...`, ~2 min) |
 | 13 `13_train_edgedcnet9_kd_hinton_T2` | T4 GPU, ~60–80 min | 01, 01b, 11, 12b (val teacher logits), push | as 12b with `KD_TEMPERATURE = 2.0` (run `..._kd_T2_a09_vkd_...`); other T / α: change the two config lines, the run name follows |
 | 14 `14_train_edgedcnet9_kd_hinton_T4_a05` | T4 GPU, ~60–80 min | 01, 01b, 11, 12b (val teacher logits), push | as 12b with `KD_ALPHA = 0.5` (run `..._kd_T4_a05_vkd_...`) |
+| 15 `15_train_edgedcnet9_bn_rlr_stem8_ch128_he` | T4 GPU, ~45–60 min | 01, 01b, push (`src/models.py` changed) | 09 + He init, `INIT = 'he'` (run `edgedcnet9_bn_rlr_stem8pad_ch128_he_96_seed25`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
