@@ -66,6 +66,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 16 `16_train_asistent_cnn` | T4 GPU, ~1–2 h (estimate) | 01, 01b, push (`src/models.py` changed) | assistant with standard 3×3 convs (run `asistent_cnn_96_seed25`, model in `models/asistent/`) |
 | 17 `17_train_asistent_ds` | T4 GPU, ~1–2 h (estimate) | 01, 01b, push | assistant with depthwise separable blocks (run `asistent_ds_96_seed25`); 16 and 17 are independent (can run on two accounts at once) |
 | 18 `18_train_asistent_cnn_kd_hinton` | T4 GPU, ~1–2 h (estimate) | 11, 12b (teacher val logits), push | KD MobileNetV2 → CNN assistant, T 4, α 0.9, val KD loss (run `asistent_cnn_kd_T4_a09_vkd_96_seed25`, model in `models/asistent/`) |
+| 19 `19_asistent_kd_targets` | T4 GPU, ~15 min (estimate), run once | 11, 18, push | assistant logits for the same 32 views + clean val → `data/kd/asistent_cnn_kd_T4_a09_vkd_96_seed25_k32_seed25/`; first re-checks the assistant's val/test results of 18; resumable (chunks of 8,192 images) |
+| 20 `20_train_edgedcnet9_takd_asistent_cnn` | T4 GPU, ~1–1.5 h (estimate, like 12b) | 19, push | TAKD assistant → 09, T 4, α 0.9, val KD loss (run `edgedcnet9_bn_rlr_stem8pad_ch128_takd_cnn_T4_a09_vkd_96_seed25`, model in `models/student/`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

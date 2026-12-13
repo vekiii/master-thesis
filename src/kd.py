@@ -13,6 +13,9 @@ Stored arrays (rows in the order of vww_96 id_train.npy, i.e. sorted by image_id
   image_id.npy      (N,)                image ids (= id_train.npy)
   val_logits_clean.npy (N_val, 2)       teacher logits of the unaugmented val images, rows in id_val.npy order
                                         (computed once by notebook 12b, `split_logits`), for the val KD loss
+
+Teacher assistant (TAKD, notebook 19): the same files for a 96x96 model (`array_targets`), computed for the same view
+parameters (aug_params.npy copied from the teacher's folder), so any KD run can use either set of targets.
 """
 import os
 import time
@@ -109,6 +112,60 @@ def compute_targets(teacher, shard_files, id_index, labels_index, params, parts_
     missing = int(np.isnan(clean_all[:, 0]).sum())
     if missing:
         raise ValueError(f'{missing} train images have no teacher outputs (shards missing?)')
+    return clean_all, views_all
+
+
+def array_targets(model, x, params, parts_dir, chunk=8192, batch_size=512):
+    """Logits of a model with the student's input (96x96, e.g. the teacher assistant) for every stored view of every
+    image of the in-memory uint8 array x (N, H, W, 3), rows in the order of params (N, K, 5).
+
+    The view parameters are applied to the 96x96 image exactly as in KDTrainer.train_step (float32 pixels ->
+    VWWAugment.apply), so the soft target describes the very image the student sees. Chunks of `chunk` images are
+    saved to parts_dir and skipped on a rerun (resumable). Returns (clean logits (N, 2), view logits (N, K, 2))."""
+    os.makedirs(parts_dir, exist_ok=True)
+    spec_x = tf.TensorSpec([None, None, None, 3], tf.uint8)
+
+    @tf.function(input_signature=[spec_x])
+    def clean_fn(xb):
+        return model(tf.cast(xb, tf.float32), training=False)
+
+    @tf.function(input_signature=[spec_x, tf.TensorSpec([None, 5], tf.float32)])
+    def view_fn(xb, p):
+        return model(augment.VWWAugment.apply(tf.cast(xb, tf.float32), augment.params_from_array(p)), training=False)
+
+    n, k = params.shape[:2]
+    if len(x) != n:
+        raise ValueError(f'{len(x)} images but {n} rows of view parameters')
+    clean_all = np.full((n, 2), np.nan, np.float32)
+    views_all = np.full((n, k, 2), np.nan, np.float32)
+    starts = list(range(0, n, chunk))
+    t0, done_now = time.time(), 0
+    for c, s in enumerate(starts):
+        e = min(s + chunk, n)
+        part = os.path.join(parts_dir, f'rows_{s:06d}_{e:06d}.npz')
+        if not os.path.exists(part):
+            t1 = time.time()
+            cl, vw = [], []
+            for b in range(s, e, batch_size):
+                xb = tf.constant(x[b:min(b + batch_size, e)])
+                cl.append(clean_fn(xb).numpy())
+                vw.append(np.stack([view_fn(xb, params[b:min(b + batch_size, e), j]).numpy() for j in range(k)],
+                                   axis=1))
+            tmp = part + '.tmp.npz'
+            np.savez(tmp, clean=np.concatenate(cl).astype(np.float32), views=np.concatenate(vw).astype(np.float32))
+            os.replace(tmp, part)
+            done_now += 1
+            left = sum(not os.path.exists(os.path.join(parts_dir, f'rows_{a:06d}_{min(a + chunk, n):06d}.npz'))
+                       for a in starts)
+            per = (time.time() - t0) / done_now
+            print(f'chunk {c + 1}/{len(starts)}: rows {s}-{e} in {time.time() - t1:.0f} s; {left} chunks left, '
+                  f'ETA {left * per / 60:.1f} min', flush=True)
+        z = np.load(part)
+        clean_all[s:e] = z['clean']
+        views_all[s:e] = z['views']
+    missing = int(np.isnan(clean_all[:, 0]).sum() + np.isnan(views_all[..., 0]).any(axis=1).sum())
+    if missing:
+        raise ValueError(f'{missing} rows have no outputs (parts missing or incomplete?)')
     return clean_all, views_all
 
 
