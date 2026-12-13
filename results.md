@@ -1143,6 +1143,41 @@ Where the remaining errors of 12b lie (by the largest person's share of the imag
   all its student-only errors it would reach (8,059 − 363) / 8,059 = 95.5 % on test, i.e. above the teacher. The
   realistic target is much lower; the table quantifies how far each KD variant moves toward it.
 
+### ★ Thesis highlight: the teacher-assistant experiment – the limit is the student's capacity, not the teacher–student gap (2026-12-13)
+
+> **Finding.** The modest gain that Hinton KD gives EdgeDCNet9 (+1.25 pp) is not caused by the size gap between the
+> MobileNetV2 teacher (~2.2 M parameters, 160×160) and the 37 K-parameter student, but by the capacity of the student
+> itself. A teacher assistant placed halfway between them (TAKD, Mirzadeh et al. 2020: a 304 K-parameter CNN at the
+> student's 96×96 input, 87.9 % test after its own distillation) does not raise the student above direct KD from the
+> teacher (82.78 % vs 82.95 %, p = 0.68), although the student imitates it far more easily. Whatever the source of
+> its soft labels, the student converges to the same training accuracy of about 84 % and a test accuracy of about
+> 83 %, while a larger network trained with exactly the same KD recipe gains almost twice as much.
+
+Three independent observations support it (one seed each; test split, 8,059 images):
+
+| Observation | Evidence |
+|---|---|
+| (a) A larger student absorbs more of the same knowledge | Same KD recipe (T 4, α 0.9, same 32 views): EdgeDCNet9 09 → 12b +1.25 pp (closes 11 % of its gap to the teacher); asistent cnn 16 → 18 +2.27 pp (closes 29 %) |
+| (b) A closer teacher does not help the small student | KD from the assistant (20) vs KD from the teacher (12b): −0.17 pp, p = 0.68; the KD term (distance to the soft labels) is ~30 % lower with the assistant, yet test accuracy does not move |
+| (c) The student's fit is capped at ~84 % whatever it learns from | Train accuracy at the best epoch: CE 0.832 (09); KD from the teacher 0.844 / 0.845 / 0.843 (12b, 13, 14: T and α changed); KD from the assistant 0.841 (20). Test: 0.817 → 0.824–0.830. The assistant reaches 0.881 (CE) and 0.912 (KD) on the same data |
+
+| Model | Deployed params | Train acc (best epoch) | Test acc, CE | Test acc, KD from the teacher | Test acc, KD from the assistant |
+|---|---:|---:|---:|---:|---:|
+| EdgeDCNet9 (09 architecture) | 37,354 | 0.832 (CE) / 0.841–0.845 (KD) | 0.8170 | **0.8295** (12b) | 0.8278 (20) |
+| asistent cnn | 304,594 | 0.881 (CE) / 0.912 (KD) | 0.8564 | **0.8791** (18) | – |
+| Teacher MobileNetV2 @160 | ~2.2 M | – | 0.9339 | – | – |
+
+Together with the error analysis above (three quarters of the student's errors are on images the teacher gets
+right), the conclusion for the thesis is: the knowledge needed to correct most of the student's errors exists and
+can be transferred – a larger network does absorb it – but a 37 K-parameter network at 96×96 cannot hold more of
+it. Further gains for EdgeDCNet9 must come from its capacity (architecture) or from a different kind of
+supervision, not from a better-matched teacher.
+
+Caveats: one seed per run. On the validation split the assistant-distilled student is +1.0 pp above 12b (0.8411 vs
+0.8311), the opposite of the test result, and its val − test difference (1.33 pp) is the largest of all runs; the
+test split is the thesis criterion, and repeated seeds (planned for later) are needed before the "no gain from
+TAKD" part is stated as final. The capacity part rests on (a) and (c) as well and does not depend on this point.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
