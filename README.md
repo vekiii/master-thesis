@@ -76,6 +76,7 @@ MyDrive/master_rad/
 | 15 | [15_train_edgedcnet9_bn_rlr_stem8_ch128_he.ipynb](notebooks/15_train_edgedcnet9_bn_rlr_stem8_ch128_he.ipynb) | T4 GPU | 09 + He initialization (`build_edgedcnet9(init='he')`; depthwise with the true fan_in 9), plain CE |
 | 16 | [16_train_asistent_cnn.ipynb](notebooks/16_train_asistent_cnn.ipynb) | T4 GPU | *asistent cnn*: teacher assistant @96, pre-activation residual net with standard 3×3 convs, ~305 k parameters, trained from scratch (`models.build_asistent('cnn')`) |
 | 17 | [17_train_asistent_ds.ipynb](notebooks/17_train_asistent_ds.ipynb) | T4 GPU | *asistent ds*: same with depthwise separable blocks (EdgeDCNet style), ~294 k parameters (`models.build_asistent('ds')`) |
+| 18 | [18_train_asistent_cnn_kd_hinton.ipynb](notebooks/18_train_asistent_cnn_kd_hinton.ipynb) | T4 GPU | TAKD step 1: *asistent cnn* from scratch with Hinton KD from the MobileNetV2 teacher (T 4, α 0.9, val KD loss, the 32 views of notebook 11) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
