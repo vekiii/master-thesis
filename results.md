@@ -915,6 +915,56 @@ against the DS assistant (17) 629 / 370 (+3.21 pp, p = 2·10⁻¹⁶); against t
   compared with 12b.
 * Not measured on the ESP32-S3 (it is a teacher, not a deployment candidate).
 
+### Assistant outputs for distillation, the same K = 32 views (notebook 19, 2026-12-13)
+
+TAKD step 2, nothing trained: the distilled CNN assistant of notebook 18 computes its logits for the same 32
+augmentation views of every training image as the teacher in notebook 11 (the same `aug_params.npy`; the parameters
+are applied to the 96×96 image exactly as in the distillation trainer), for the unaugmented training images and for
+the clean val images (for the val KD loss of notebook 20). Stored in
+`data/kd/asistent_cnn_kd_T4_a09_vkd_96_seed25_k32_seed25/` (same layout as the teacher's folder). Colab T4, float32,
+5.4 min for 33 passes over the train split (teacher: 40.7 min). git `4727055`.
+
+Check: the saved assistant reproduces notebook 18 exactly (val accuracy 0.8838, test accuracy 0.87914, identical
+confusion matrices; test logits within 4·10⁻⁵ of `test_outputs_float32.csv`); stored logits equal a direct
+recomputation (3·10⁻⁶).
+
+| Training images | n | Error, clean (assistant / teacher) | Accuracy over the views (assistant / teacher) | Decision changes between views (assistant / teacher) | Majority of views wrong (assistant) | Mean P(true class), T = 4 (assistant / teacher) |
+|---|---:|---:|---:|---:|---:|---:|
+| no person, no person annotation | 47,466 | 3.8 % / 1.6 % | 0.960 / 0.975 | 19.6 % / 10.5 % | 2.2 % | 0.698 / 0.720 |
+| no person, tiny person (< 0.5 %) | 6,529 | 12.2 % / 9.0 % | 0.889 / 0.890 | 35.3 % / 28.9 % | 8.2 % | 0.622 / 0.624 |
+| person, largest < 2 % of the image | 7,505 | 37.9 % / 28.7 % | **0.584 / 0.739** | 49.2 % / 39.4 % | **40.9 %** | 0.565 / 0.617 |
+| person, 2–10 % | 19,633 | 10.8 % / 6.7 % | 0.883 / 0.939 | 23.9 % / 14.3 % | 10.4 % | 0.768 / 0.797 |
+| person, > 10 % | 22,572 | 3.8 % / 1.7 % | 0.961 / 0.985 | 11.2 % / 4.9 % | 3.1 % | 0.878 / 0.896 |
+| all | 103,705 | 8.1 % / 5.0 % | 0.914 / 0.948 | 21.7 % / 13.3 % | 7.1 % | 0.736 / 0.759 |
+
+Assistant vs teacher on the same views: decision agreement 93.3 %, correlation of the logit gaps (person − no person)
+0.948; on the 6.7 % of views where they disagree the teacher is right in 75.5 %. Mean |logit gap| 5.32 vs 5.81;
+median gap of clean no-person images −3.65 vs −3.95, of persons > 10 % +10.35 vs +10.86. Clean val images: decision
+agreement 90.0 %.
+
+**Analysis.**
+
+* **The assistant's soft labels are a slightly weaker, slightly softer copy of the teacher's.** 93 % of the view
+  decisions agree and the logit gaps correlate at 0.95; the assistant has even inherited the teacher's asymmetry
+  (no-person images at a median gap of about −3.7, persons at about +10), i.e. it passes on the same "less confident
+  on no person" signal. Its soft labels are a little softer overall (P(true) at T = 4 0.736 vs 0.759).
+* **It is weaker and less stable on every group of training images**: 8.1 % clean error against the teacher's 5.0 %,
+  and its decision changes between the views of an image twice as often (21.7 % vs 13.3 %), so the targets the
+  student sees for one image vary more from epoch to epoch.
+* **The big difference is tiny persons.** On persons < 2 % of the image the assistant is right on only 58 % of the
+  views (teacher 74 %) and wrong in the majority of views for 41 % of these images: for most tiny persons it teaches
+  "no person". A student distilled from it should therefore lose some of the tiny-person recall that 12b gained from
+  the teacher. On the groups where the student's teacher-right errors lie (clean no-person images: 481 of 12b's 1,011;
+  large persons: 179) the assistant is still right on 96 % of the views.
+* **This is the TAKD trade-off in numbers:** where the two disagree, the teacher is right three times out of four,
+  so the assistant knows less; in exchange its function is computed from the same 96×96 input by a network only 8×
+  larger than the student, which is the "closer, easier to imitate" argument of Mirzadeh et al. (2020). Notebook 20
+  measures which side weighs more.
+* Both teachers fit the training images better than unseen ones (assistant 91.4 % over the views vs 88.4 % val;
+  teacher 94.8 % vs 93.2 %), the assistant by more: part of its soft labels on the training images is memorization.
+
+Files: `results/asistent_cnn_kd_T4_a09_vkd_96_seed25/kd_targets_k32{.json,.png}`; arrays on Drive (above).
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best

@@ -1,0 +1,142 @@
+{
+  "model": "asistent_cnn_kd_T4_a09_vkd_96_seed25",
+  "model_path": "/content/drive/MyDrive/master_rad/models/asistent/asistent_cnn_kd_T4_a09_vkd_96_seed25.keras",
+  "model_dtype": "float32",
+  "model_input": 96,
+  "role": "teacher assistant (TAKD): soft labels for the student, distilled from teacher_mobilenetv2_160_seed25",
+  "views_from": "teacher_mobilenetv2_160_seed25_k32_seed25",
+  "k_views": 32,
+  "aug_seed": 25,
+  "param_names": [
+    "flip",
+    "angle",
+    "brightness",
+    "contrast",
+    "saturation"
+  ],
+  "view_application": "stored parameters applied to the 96x96 image (float32 pixels -> VWWAugment.apply), as in kd.KDTrainer.train_step",
+  "n_train": 103705,
+  "row_order": "data/vww_96/id_train.npy (sorted by image_id)",
+  "files": [
+    "aug_params.npy",
+    "logits.npy",
+    "logits_clean.npy",
+    "val_logits_clean.npy",
+    "image_id.npy",
+    "labels.npy"
+  ],
+  "assistant_check": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.8838,
+      "precision": 0.90386,
+      "recall": 0.84773,
+      "f1": 0.87489,
+      "specificity": 0.917,
+      "balanced_accuracy": 0.88236,
+      "confusion": {
+        "tp": 4682,
+        "fp": 498,
+        "tn": 5502,
+        "fn": 841
+      },
+      "roc_auc": 0.9491
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.87914,
+      "precision": 0.89294,
+      "recall": 0.845,
+      "f1": 0.86831,
+      "specificity": 0.9096,
+      "balanced_accuracy": 0.8773,
+      "confusion": {
+        "tp": 3211,
+        "fp": 385,
+        "tn": 3874,
+        "fn": 589
+      },
+      "roc_auc": 0.9437
+    },
+    "test_logits_max_abs_diff_vs_notebook18": 4.0898132324329595e-05
+  },
+  "summary": {
+    "assistant_train_acc_clean": 0.91863,
+    "assistant_train_acc_views_mean": 0.9138,
+    "teacher_train_acc_views_mean": 0.94804,
+    "share_images_assistant_decision_changes_between_views": 0.2172,
+    "decision_agreement_assistant_teacher_views": 0.93287,
+    "mean_p_true_T1": {
+      "assistant": 0.8867,
+      "teacher": 0.9161
+    },
+    "mean_p_true_T4": {
+      "assistant": 0.736,
+      "teacher": 0.7593
+    },
+    "mean_abs_logit_gap": {
+      "assistant": 5.315,
+      "teacher": 5.805
+    },
+    "logit_gap_correlation_assistant_teacher": 0.9481,
+    "val_decision_agreement_assistant_teacher_clean": 0.90011,
+    "direct_recomputation_max_abs_diff": 3.0994415283203125e-06
+  },
+  "by_group": [
+    {
+      "group": "no person, clean",
+      "images": 47466,
+      "teacher_acc_views": 0.9752,
+      "assistant_acc_views": 0.9598,
+      "agreement": 0.9551,
+      "teacher_p_true_T4": 0.7199,
+      "assistant_p_true_T4": 0.6981
+    },
+    {
+      "group": "no person, tiny person",
+      "images": 6529,
+      "teacher_acc_views": 0.8898,
+      "assistant_acc_views": 0.8891,
+      "agreement": 0.8807,
+      "teacher_p_true_T4": 0.6239,
+      "assistant_p_true_T4": 0.6225
+    },
+    {
+      "group": "person < 2 %",
+      "images": 7505,
+      "teacher_acc_views": 0.7385,
+      "assistant_acc_views": 0.5842,
+      "agreement": 0.7745,
+      "teacher_p_true_T4": 0.6167,
+      "assistant_p_true_T4": 0.5649
+    },
+    {
+      "group": "person 2-10 %",
+      "images": 19633,
+      "teacher_acc_views": 0.939,
+      "assistant_acc_views": 0.8825,
+      "agreement": 0.9166,
+      "teacher_p_true_T4": 0.7966,
+      "assistant_p_true_T4": 0.7679
+    },
+    {
+      "group": "person > 10 %",
+      "images": 22572,
+      "teacher_acc_views": 0.9853,
+      "assistant_acc_views": 0.961,
+      "agreement": 0.968,
+      "teacher_p_true_T4": 0.8963,
+      "assistant_p_true_T4": 0.8778
+    }
+  ],
+  "targets_time_min_this_session": 5.4,
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "4727055 Add EdgeDCNet9 training notebook and enhance KD functionality"
+  },
+  "session_time_s": 470
+}
