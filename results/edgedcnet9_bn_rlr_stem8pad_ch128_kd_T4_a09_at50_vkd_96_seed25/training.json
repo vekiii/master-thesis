@@ -1,0 +1,216 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_at50_vkd_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, Hinton KD T=4 alpha=0.9 + attention transfer beta=50)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_at50_vkd_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "Hinton KD + AT: alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE + beta / 2 * sum over layers of mean((A_student - A_teacher)^2)",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": {
+        "reference": "Zagoruyko & Komodakis 2017",
+        "beta": 50.0,
+        "student_layers": [
+          "b5_pw_relu6",
+          "b7_pw_relu6",
+          "b9_pw_relu6"
+        ],
+        "teacher_layers": [
+          "block_5_add",
+          "block_12_add",
+          "out_relu"
+        ],
+        "sizes": [
+          12,
+          6,
+          3
+        ],
+        "map": "mean over channels of squared activations, teacher map area-resized to the student size, flattened, L2-normalized",
+        "targets": "teacher_mobilenetv2_160_seed25_k32_seed25/at_maps.npy (notebook 21)"
+      }
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) + beta / 2 * AT loss on the clean val images, teacher logits and maps of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 134,
+    "best_epoch": 114,
+    "best_val_loss": 1.30108,
+    "best_val_acc": 0.83069,
+    "best_val_ce": 0.43259,
+    "best_val_at": 0.01077,
+    "best_val_kd": 1.09828,
+    "mean_epoch_time_s": 27.4,
+    "total_train_time_min": 61.1,
+    "lr_at_best_epoch": 3.125000148429535e-05,
+    "final_lr": 9.999999747378752e-06,
+    "lr_reductions": [
+      {
+        "after_epoch": 59,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 71,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 89,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 99,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 108,
+        "lr": 3.125000148429535e-05
+      },
+      {
+        "after_epoch": 122,
+        "lr": 1.5625000742147677e-05
+      },
+      {
+        "after_epoch": 130,
+        "lr": 1e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.83069,
+      "precision": 0.83433,
+      "recall": 0.80699,
+      "f1": 0.82043,
+      "specificity": 0.8525,
+      "balanced_accuracy": 0.82974,
+      "confusion": {
+        "tp": 4457,
+        "fp": 885,
+        "tn": 5115,
+        "fn": 1066
+      },
+      "roc_auc": 0.90972
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.82851,
+      "precision": 0.82925,
+      "recall": 0.80132,
+      "f1": 0.81504,
+      "specificity": 0.85278,
+      "balanced_accuracy": 0.82705,
+      "confusion": {
+        "tp": 3045,
+        "fp": 627,
+        "tn": 3632,
+        "fn": 755
+      },
+      "roc_auc": 0.9058
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.83069,
+      "mean_confidence": 0.89827,
+      "ece": 0.06997,
+      "nll": 0.43259
+    },
+    "test": {
+      "accuracy": 0.82851,
+      "mean_confidence": 0.89764,
+      "ece": 0.06913,
+      "nll": 0.44063
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.84725,
+    "student_right_teacher_wrong": 191,
+    "student_wrong_teacher_right": 1040
+  },
+  "val_attention_cosine_with_teacher": {
+    "this_run": {
+      "12x12": 0.9573,
+      "6x6": 0.975,
+      "3x3": 0.9604
+    },
+    "12b (KD without AT)": {
+      "12x12": 0.8584,
+      "6x6": 0.903,
+      "3x3": 0.7247
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "cb9191d Implement Attention Transfer (AT) for Knowledge Distillation in kd.py"
+  },
+  "session_time_s": 4180
+}
