@@ -797,6 +797,57 @@ the assistant alone on 185 (−7.75 pp).
   agreement with the teacher 87.7 % (09: 83.7 %, 12b: 85.4 %).
 * Not measured on the ESP32-S3 yet; with ~41 M MACs it would be roughly an order of magnitude slower than 09.
 
+### Assistant: "asistent ds", pre-activation residual network with depthwise separable blocks (EdgeDCNet style), 96×96 (notebook 17, 2026-12-12)
+
+Second teacher-assistant candidate, identical to notebook 16 in everything except the convolution type: each block is
+BN → ReLU6 → DepthwiseConv 3×3 → BN → ReLU6 → Conv 1×1 (the EdgeDCNet block in pre-activation order). Stem Conv 3×3
+stride 2 (16 filters) → stages 48×48×32 ×1, 24×24×64 ×2, 12×12×128 ×3, 6×6×256 ×4; residual addition only where the
+shape is unchanged (6 additions) → BN → ReLU6 → GAP → Dropout 0.2 → Dense(2). 301,538 Keras parameters, **293,890
+deployed**, ~21 M MACs (half of the CNN assistant). Same protocol and seed as 09 / 16. git `c617f0d`. Session 73 min.
+
+| Run | Epochs run | Best epoch | Val loss (best) | Val acc (best) | Max val acc | s / epoch | Train time |
+|-----|-----------:|-----------:|----------------:|---------------:|------------:|----------:|-----------:|
+| `asistent_cnn_96_seed25` (16) | 57 | 37 | 0.3220 | 0.8602 | 0.8664 | 56.2 | 53.4 min |
+| `asistent_ds_96_seed25` (17) | 60 | 40 | 0.3463 | 0.8508 | 0.8508 | 68.6 | 68.6 min |
+
+LR reductions only after epochs 48 and 56: the best epoch is still at LR 1e-3. Train / val accuracy: epoch 11
+0.825 / 0.821, epoch 26 0.866 / 0.849, best epoch 40 0.889 / 0.851, last epoch 60 0.935 / 0.848.
+
+Test (8,059 images), Keras float32: **accuracy 0.8470**, precision 0.8464, recall 0.8253, F1 0.8357, specificity
+0.8664, ROC AUC 0.9233; confusion TP/FP/TN/FN 3136 / 569 / 3690 / 664. Calibration: mean confidence 0.883, ECE 0.037,
+NLL 0.364.
+
+McNemar (exact, test): against 09 725 / 483 images (+3.00 pp, p = 4·10⁻¹²); against 12b 630 / 489 (+1.75 pp,
+p = 3·10⁻⁵); **against the CNN assistant 503 / 579 (−0.94 pp, p = 0.023)**; against the teacher 195 / 895.
+
+| Test accuracy by group | 09 | 12b | asistent cnn | **asistent ds** | Teacher |
+|---|---:|---:|---:|---:|---:|
+| No person, clean (3,758) | 0.877 | 0.860 | 0.887 | **0.881** | 0.974 |
+| No person, tiny person < 0.5 % (501) | 0.776 | 0.760 | 0.798 | **0.758** | 0.868 |
+| Person < 2 % (584) | 0.536 | 0.565 | 0.610 | **0.623** | 0.656 |
+| Person 2–10 % (1,465) | 0.782 | 0.818 | 0.837 | **0.823** | 0.911 |
+| Person > 10 % (1,751) | 0.824 | 0.882 | 0.907 | **0.894** | 0.978 |
+
+**Analysis.**
+
+* **Depthwise separable is slightly worse than standard convolutions at the same parameter budget**: 84.70 % against
+  85.64 % (−0.94 pp, p = 0.023), worse in every group except the smallest persons (0.623 against 0.610), with half the
+  MACs. Both assistants are far above the student (+3.0 pp over 09, +1.75 pp over 12b) and cover 26 % (DS) and 34 %
+  (CNN) of the 09 → teacher gap.
+* **The DS assistant overfits much more.** The train–val gap is 3.9 pp at the best epoch and 8.7 pp at the end
+  (0.935 / 0.848), against 2.1 / 4.3 pp for the CNN. The val loss stops improving at epoch 40, while the LR is still
+  1e-3, so the LR plateau rule never got to act before the best epoch. The parameters of the DS network sit almost
+  entirely in the wide 1×1 convolutions of the last stages (6×6×256), which fit the training set easily but add little
+  spatial reasoning.
+* **The two assistants disagree on 13.4 % of the test images** (CNN right / DS wrong 579, the reverse 503): they
+  learned partly different things, so an ensemble or both as teachers would be possible later.
+* Calibration is still reasonable (ECE 0.037; CNN 0.018).
+* Errors split (★ table): 1,233 errors, 338 shared with the teacher, 895 (72.6 %) on images the teacher gets right;
+  agreement with the teacher 86.5 %.
+* **For the TAKD plan the CNN assistant is the stronger candidate** (more accurate, better calibrated, less
+  overfitting). The DS assistant has the argument of being architecturally closer to EdgeDCNet (same block type), which
+  Mirzadeh et al. consider helpful for the teacher–student match.
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
@@ -821,6 +872,7 @@ Test split (8,059 images); teacher = float32 MobileNetV2 @160 (0.9339, 533 error
 | 13 (KD T 2 α 0.9, val KD) | 1,417 | 341 | 1,076 | 75.9 % | 192 | 84.3 % |
 | 14 (KD T 4 α 0.5, val KD) | 1,403 | 362 | 1,041 | 74.2 % | 171 | 85.0 % |
 | asistent cnn (no KD, 304 K params) | 1,157 | 348 | 809 | 69.9 % | 185 | 87.7 % |
+| asistent ds (no KD, 294 K params) | 1,233 | 338 | 895 | 72.6 % | 195 | 86.5 % |
 
 What KD changed (09 → 12b, image by image):
 
@@ -922,13 +974,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.5, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8259 | 0.8272 | 0.7974 | 0.8120 | 0.8514 | 0.9037 | 3030 / 633 / 3626 / 770 |
 | EdgeDCNet9 (09) + He initialization @96 | Keras float32 | Colab T4 | 0.8098 | 0.8194 | 0.7653 | 0.7914 | 0.8495 | 0.8910 | 2908 / 641 / 3618 / 892 |
 | asistent cnn (pre-act residual CNN, 304 K params) @96 | Keras float32 | Colab T4 | 0.8564 | 0.8575 | 0.8342 | 0.8457 | 0.8763 | 0.9293 | 3170 / 527 / 3732 / 630 |
+| asistent ds (pre-act residual depthwise separable, 294 K params) @96 | Keras float32 | Colab T4 | 0.8470 | 0.8464 | 0.8253 | 0.8357 | 0.8664 | 0.9233 | 3136 / 569 / 3690 / 664 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
@@ -1196,6 +1249,7 @@ values came from a tool summary of the HTML page, not from a verbatim read: **ve
 | 09 (BN, stem 8, channels 8…128) | 96×96 | 0.8170 | 0.8147 | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
 | 12b (09 + Hinton KD, T 4, α 0.9) | 96×96 | **0.8295** | **0.8264** | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
 | asistent cnn (16, teacher assistant) | 96×96 | 0.8564 | – | 304,594 | ~41 M | – | – |
+| asistent ds (17, teacher assistant) | 96×96 | 0.8470 | – | 293,890 | ~21 M | – | – |
 | Teacher MobileNetV2 1.0 | 160×160 | 0.9339 | 0.9309 | ~2.21 M | – | 942 KB (PSRAM) | 660.6 ms |
 
 **Analysis.**

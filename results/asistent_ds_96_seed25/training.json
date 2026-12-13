@@ -1,0 +1,142 @@
+{
+  "run": "asistent_ds_96_seed25",
+  "model": {
+    "name": "asistent ds (pre-activation residual network, depthwise separable convolutions, ReLU6, residual only where the shape is unchanged, no 1x1 shortcuts)",
+    "kind": "ds",
+    "role": "teacher assistant (TAKD), trained from scratch with CE",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 16,
+    "stages": [
+      [
+        32,
+        1,
+        1
+      ],
+      [
+        64,
+        2,
+        2
+      ],
+      [
+        128,
+        3,
+        2
+      ],
+      [
+        256,
+        4,
+        2
+      ]
+    ],
+    "stages_format": "(channels, blocks, stride of the first block); stem: Conv 3x3 stride 2 -> 48x48",
+    "residual_additions": 6,
+    "head": "BN -> ReLU6 -> GlobalAveragePooling2D -> Dropout -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 301538,
+    "params_deployed": 293890,
+    "bn_channels": 2912,
+    "path": "/content/drive/MyDrive/master_rad/models/asistent/asistent_ds_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.2,
+    "output": "logits",
+    "loss": "softmax CE (from logits)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 60,
+    "best_epoch": 40,
+    "best_val_loss": 0.34634,
+    "best_val_acc": 0.85082,
+    "mean_epoch_time_s": 68.6,
+    "total_train_time_min": 68.6,
+    "lr_at_best_epoch": 0.0010000000474974513,
+    "final_lr": 0.0002500000118743628,
+    "lr_reductions": [
+      {
+        "after_epoch": 48,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 56,
+        "lr": 0.0002500000118743628
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.85082,
+      "precision": 0.85618,
+      "recall": 0.82781,
+      "f1": 0.84176,
+      "specificity": 0.872,
+      "balanced_accuracy": 0.84991,
+      "confusion": {
+        "tp": 4572,
+        "fp": 768,
+        "tn": 5232,
+        "fn": 951
+      },
+      "roc_auc": 0.92879
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.847,
+      "precision": 0.84642,
+      "recall": 0.82526,
+      "f1": 0.83571,
+      "specificity": 0.8664,
+      "balanced_accuracy": 0.84583,
+      "confusion": {
+        "tp": 3136,
+        "fp": 569,
+        "tn": 3690,
+        "fn": 664
+      },
+      "roc_auc": 0.92328
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "c617f0d Add references and reading list; update results and implement assistant model"
+  },
+  "session_time_s": 4378
+}
