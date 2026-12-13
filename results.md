@@ -1041,6 +1041,50 @@ against 09 598 / 511 (+1.08 pp, p = 0.010); against 13 521 / 492 (+0.36 pp, p = 
 * **Calibration and deployment unchanged.** Over-confident exactly like 12b (ECE 0.071, NLL 0.446); same graph as
   09/12b, so the same latency and arena on the ESP32-S3 (not converted yet).
 
+### Teacher attention maps for attention transfer, the same K = 32 views (notebook 21, 2026-12-13)
+
+Nothing trained: the float32 MobileNetV2 teacher computes, for the same 32 views of every training image as in
+notebook 11 (same `aug_params.npy`) and for the clean val images, its attention maps (Zagoruyko & Komodakis 2017: mean
+over the channels of the squared activations, area-resized to the student's map size, flattened, L2-normalized) of
+three layers, paired with the ends of the student's last three resolution stages:
+
+| Pair | Student layer (09, 96×96) | Teacher layer (160×160) | Stored map |
+|---|---|---|---|
+| 1 | `b5_pw_relu6`, 12×12×32 | `block_5_add`, 20×20×32 | 12×12 |
+| 2 | `b7_pw_relu6`, 6×6×64 | `block_12_add`, 10×10×96 | 6×6 |
+| 3 | `b9_pw_relu6`, 3×3×128 | `out_relu`, 5×5×1280 | 3×3 |
+
+Stored next to the notebook 11 files (`at_maps.npy` (103,705, 32, 189) float16, 1.25 GB; `at_maps_clean.npy`;
+`val_at_maps_clean.npy`; `at_meta.json`). Colab T4, 36.4 min (session 40 min). git `cb9191d`.
+
+Checks: the teacher reproduces its test result (0.9339, identical confusion matrix); the logits computed in the same
+pass are **identical** to the stored logits of notebook 11 for all 32 views (max difference 0.0, decision agreement
+100 %) and to the val logits of 12b (val accuracy 0.93179), so the maps belong to exactly the views the KD runs use.
+All maps are unit vectors per layer (norms 0.9996–1.0004 after float16 storage).
+
+| Layer (map) | Cosine, view vs clean image (same image) | Cosine, two random images | Mean largest share of one position |
+|---|---:|---:|---:|
+| 12×12 | 0.940 | 0.873 | 0.036 (uniform: 0.007) |
+| 6×6 | 0.965 | 0.920 | 0.086 (uniform: 0.028) |
+| 3×3 | 0.941 | 0.870 | 0.341 (uniform: 0.111) |
+
+**Analysis.**
+
+* **The maps point at the right things.** In the preview (`kd_at_maps_k32_preview.png`) the 6×6 and 3×3 maps of a
+  person image concentrate on the person, in a street scene on the small persons next to the bus, while no-person
+  images spread the attention over the horizon or the vehicle. This is the "where to look" signal attention transfer
+  passes to the student.
+* **A large common component.** Maps of two random images have a cosine similarity of 0.87–0.92 (L2-normalized maps
+  of non-negative values are never orthogonal, and every map has activation everywhere); the image-specific part is
+  the smaller deviation from this common shape. Augmentation changes the maps less than a change of image does
+  (0.94–0.97), so the stored maps follow the content of each view. With the measurement before notebook 22 (12b's own
+  maps already reach a cosine of 0.73–0.90 with the teacher's on 256 calibration images), this suggests the useful
+  AT signal is modest; notebook 22 reports the val cosine of both students.
+* **The 3×3 layer is the most selective** (on average one of 9 positions holds 34 % of the map, 3× uniform) and,
+  with the per-position mean of the reference loss, carries most of the AT loss.
+
+Files: `results/teacher_mobilenetv2_160_seed25/kd_at_maps_k32{.json,_preview.png}`; arrays on Drive (above).
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best

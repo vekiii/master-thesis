@@ -1,0 +1,116 @@
+{
+  "teacher": "teacher_mobilenetv2_160_seed25",
+  "teacher_path": "/content/drive/MyDrive/master_rad/models/teacher/teacher_mobilenetv2_160_seed25.keras",
+  "teacher_dtype": "float32",
+  "method": "attention transfer (Zagoruyko & Komodakis 2017): mean over channels of the squared activations, area-resized to the student map size, flattened, L2-normalized",
+  "views_from": "/content/drive/MyDrive/master_rad/data/kd/teacher_mobilenetv2_160_seed25_k32_seed25/aug_params.npy (notebook 11)",
+  "k_views": 32,
+  "n_train": 103705,
+  "n_val": 11523,
+  "files": [
+    "at_maps.npy",
+    "at_maps_clean.npy",
+    "val_at_maps_clean.npy"
+  ],
+  "map_layout": {
+    "concatenated_in_order": [
+      12,
+      6,
+      3
+    ],
+    "offsets": [
+      0,
+      144,
+      180,
+      189
+    ]
+  },
+  "teacher_test_check": {
+    "n": 8059,
+    "accuracy": 0.93386,
+    "precision": 0.95463,
+    "recall": 0.90263,
+    "f1": 0.9279,
+    "specificity": 0.96173,
+    "balanced_accuracy": 0.93218,
+    "confusion": {
+      "tp": 3430,
+      "fp": 163,
+      "tn": 4096,
+      "fn": 370
+    },
+    "roc_auc": 0.978
+  },
+  "logit_check": {
+    "views_max_abs_diff": 0.0,
+    "views_mean_abs_diff": 0.0,
+    "views_decision_agreement": 1.0,
+    "clean_max_abs_diff": 0.0,
+    "val_max_abs_diff": 0.0,
+    "val_accuracy": 0.9317885967196042
+  },
+  "summary": {
+    "layers_teacher": [
+      "block_5_add",
+      "block_12_add",
+      "out_relu"
+    ],
+    "layers_student": [
+      "b5_pw_relu6",
+      "b7_pw_relu6",
+      "b9_pw_relu6"
+    ],
+    "sizes": [
+      12,
+      6,
+      3
+    ],
+    "logit_check": {
+      "views_max_abs_diff": 0.0,
+      "views_mean_abs_diff": 0.0,
+      "views_decision_agreement": 1.0,
+      "clean_max_abs_diff": 0.0,
+      "val_max_abs_diff": 0.0,
+      "val_accuracy": 0.9317885967196042
+    },
+    "per_layer": {
+      "12x12": {
+        "norm_min_max": [
+          0.9999,
+          1.0001
+        ],
+        "cos_view_vs_clean_mean": 0.9398,
+        "cos_random_image_pairs_mean": 0.873,
+        "max_position_share_mean": 0.0358
+      },
+      "6x6": {
+        "norm_min_max": [
+          0.9998,
+          1.0002
+        ],
+        "cos_view_vs_clean_mean": 0.965,
+        "cos_random_image_pairs_mean": 0.9203,
+        "max_position_share_mean": 0.0863
+      },
+      "3x3": {
+        "norm_min_max": [
+          0.9996,
+          1.0004
+        ],
+        "cos_view_vs_clean_mean": 0.9407,
+        "cos_random_image_pairs_mean": 0.8703,
+        "max_position_share_mean": 0.3413
+      }
+    }
+  },
+  "maps_time_min_this_session": 36.4,
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "cb9191d Implement Attention Transfer (AT) for Knowledge Distillation in kd.py"
+  },
+  "session_time_s": 2406
+}
