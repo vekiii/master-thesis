@@ -1,0 +1,187 @@
+{
+  "run": "asistent_cnn_kd_T4_a09_vkd_96_seed25",
+  "model": {
+    "name": "asistent cnn (pre-activation residual network, standard 3x3 convolutions, Hinton KD T=4 alpha=0.9)",
+    "kind": "cnn",
+    "role": "teacher assistant (TAKD), distilled from the MobileNetV2 teacher",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 12,
+    "stages": [
+      [
+        12,
+        2,
+        1
+      ],
+      [
+        24,
+        2,
+        2
+      ],
+      [
+        48,
+        2,
+        2
+      ],
+      [
+        80,
+        2,
+        2
+      ]
+    ],
+    "residual_additions": 5,
+    "stages_format": "(channels, blocks, stride of the first block); stem: Conv 3x3 stride 2 -> 48x48",
+    "head": "BN -> ReLU6 -> GlobalAveragePooling2D -> Dropout -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 306422,
+    "params_deployed": 304594,
+    "bn_channels": 668,
+    "path": "/content/drive/MyDrive/master_rad/models/asistent/asistent_cnn_kd_T4_a09_vkd_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.2,
+    "output": "logits",
+    "loss": "Hinton KD: alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator"
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) on the clean val images, teacher logits of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 107,
+    "best_epoch": 87,
+    "best_val_loss": 0.59311,
+    "best_val_acc": 0.8838,
+    "best_val_ce": 0.31294,
+    "mean_epoch_time_s": 57.2,
+    "total_train_time_min": 102.0,
+    "lr_at_best_epoch": 0.0001250000059371814,
+    "final_lr": 3.125000148429535e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 50,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 67,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 82,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 95,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 103,
+        "lr": 3.125000148429535e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.8838,
+      "precision": 0.90386,
+      "recall": 0.84773,
+      "f1": 0.87489,
+      "specificity": 0.917,
+      "balanced_accuracy": 0.88236,
+      "confusion": {
+        "tp": 4682,
+        "fp": 498,
+        "tn": 5502,
+        "fn": 841
+      },
+      "roc_auc": 0.9491
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.87914,
+      "precision": 0.89294,
+      "recall": 0.845,
+      "f1": 0.86831,
+      "specificity": 0.9096,
+      "balanced_accuracy": 0.8773,
+      "confusion": {
+        "tp": 3211,
+        "fp": 385,
+        "tn": 3874,
+        "fn": 589
+      },
+      "roc_auc": 0.9437
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.8838,
+      "mean_confidence": 0.9294,
+      "ece": 0.0456,
+      "nll": 0.31294
+    },
+    "test": {
+      "accuracy": 0.87914,
+      "mean_confidence": 0.92811,
+      "ece": 0.04896,
+      "nll": 0.33053
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.90309,
+    "student_right_teacher_wrong": 170,
+    "student_wrong_teacher_right": 611
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "5aa485a Add notebook for TAKD step 1 with CNN assistant using Hinton distillation"
+  },
+  "session_time_s": 6578
+}
