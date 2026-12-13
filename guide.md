@@ -68,6 +68,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 18 `18_train_asistent_cnn_kd_hinton` | T4 GPU, ~1–2 h (estimate) | 11, 12b (teacher val logits), push | KD MobileNetV2 → CNN assistant, T 4, α 0.9, val KD loss (run `asistent_cnn_kd_T4_a09_vkd_96_seed25`, model in `models/asistent/`) |
 | 19 `19_asistent_kd_targets` | T4 GPU, ~15 min (estimate), run once | 11, 18, push | assistant logits for the same 32 views + clean val → `data/kd/asistent_cnn_kd_T4_a09_vkd_96_seed25_k32_seed25/`; first re-checks the assistant's val/test results of 18; resumable (chunks of 8,192 images) |
 | 20 `20_train_edgedcnet9_takd_asistent_cnn` | T4 GPU, ~1–1.5 h (estimate, like 12b) | 19, push | TAKD assistant → 09, T 4, α 0.9, val KD loss (run `edgedcnet9_bn_rlr_stem8pad_ch128_takd_cnn_T4_a09_vkd_96_seed25`, model in `models/student/`) |
+| 21 `21_teacher_attention_maps` | T4 GPU, ~40–50 min (estimate, like 11), run once | 11, 12b, push | teacher attention maps for the same 32 views + clean val → `at_maps.npy`, `at_maps_clean.npy`, `val_at_maps_clean.npy`, `at_meta.json` next to the notebook 11 files (~1.3 GB); resumable per shard (`parts_at/`, deleted at the end); stops if the teacher logits differ from notebook 11 |
+| 22 `22_train_edgedcnet9_kd_hinton_at` | T4 GPU, ~1–1.5 h (estimate) | 21, push | 12b + attention transfer, β 50 (run `edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_at50_vkd_96_seed25`, model in `models/student/`); also reports the cosine similarity of the student's and the teacher's attention maps on val for this run and for 12b |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

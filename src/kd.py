@@ -16,6 +16,14 @@ Stored arrays (rows in the order of vww_96 id_train.npy, i.e. sorted by image_id
 
 Teacher assistant (TAKD, notebook 19): the same files for a 96x96 model (`array_targets`), computed for the same view
 parameters (aug_params.npy copied from the teacher's folder), so any KD run can use either set of targets.
+
+Attention transfer (AT, Zagoruyko & Komodakis 2017; notebooks 21-22): besides its logits the teacher gives one
+attention map per chosen layer (mean over channels of the squared activations), resized to the student's map size
+and L2-normalized. The maps of the same 32 views are stored like the logits (`compute_at_targets`):
+  at_maps.npy        (N, K, D) float16  concatenated maps of every view (D = sum of size^2 over the layers)
+  at_maps_clean.npy  (N, D)    float16  maps of the unaugmented image
+  val_at_maps_clean.npy (N_val, D) float16  maps of the clean val images (val loss)
+and the distillation trainer adds beta/2 * sum over layers of mean((student map - teacher map)^2) to the KD loss.
 """
 import os
 import time
@@ -176,6 +184,152 @@ def softmax(z, t=1.0):
     return e / e.sum(-1, keepdims=True)
 
 
+# ---- Attention transfer (Zagoruyko & Komodakis 2017), notebooks 21-22 ------------------------------------------------
+
+# Layer pairs at the ends of the student's last three resolution stages (09 at 96x96) and the teacher layers at the
+# same relative depth / image grid (MobileNetV2 1.0 at 160x160). The teacher map is resized to the student's size.
+AT_STUDENT_LAYERS = ('b5_pw_relu6', 'b7_pw_relu6', 'b9_pw_relu6')      # 12x12x32, 6x6x64, 3x3x128
+AT_TEACHER_LAYERS = ('block_5_add', 'block_12_add', 'out_relu')        # 20x20x32, 10x10x96, 5x5x1280
+AT_SIZES = (12, 6, 3)
+
+
+def attention_map(f, size=None):
+    """AT map of a feature batch (B, H, W, C): mean over channels of the squared activations (p = 2), resized to
+    size x size with area interpolation if size is given and differs, flattened and L2-normalized -> (B, size^2)."""
+    a = tf.reduce_mean(tf.square(tf.cast(f, tf.float32)), axis=-1, keepdims=True)
+    if size is not None and a.shape[1] != size:
+        a = tf.image.resize(a, (size, size), method='area')
+    a = tf.reshape(a, (tf.shape(a)[0], -1))
+    return tf.math.l2_normalize(a, axis=1)
+
+
+def at_loss(student_maps, teacher_maps, sizes):
+    """Sum over the layers of mean((student map - teacher map)^2) over the batch and the map positions (the
+    reference implementation of Zagoruyko & Komodakis: (at(x) - at(y)).pow(2).mean() per layer). Maps are
+    concatenated along axis 1 in the order of `sizes`."""
+    total, o = 0.0, 0
+    for size in sizes:
+        d = size * size
+        total += tf.reduce_mean(tf.square(student_maps[:, o:o + d] - teacher_maps[:, o:o + d]))
+        o += d
+    return total
+
+
+def teacher_at_functions(teacher, layers=AT_TEACHER_LAYERS, sizes=AT_SIZES):
+    """(clean_fn, view_fn) like teacher_functions, but both return (logits (B, 2), maps (B, sum size^2)): one pass
+    through the teacher gives its logits and the attention maps of `layers` (inside the nested backbone)."""
+    import tf_keras as keras
+    backbone = next(l for l in teacher.layers if isinstance(l, keras.Model))
+    i = teacher.layers.index(backbone)
+    pre, post = teacher.layers[1:i], teacher.layers[i + 1:]
+    feat = keras.Model(backbone.input, [backbone.get_layer(n).output for n in layers] + [backbone.output])
+
+    def run(x):
+        for layer in pre:
+            x = layer(x)
+        outs = feat(x, training=False)
+        h = outs[-1]
+        for layer in post:
+            h = layer(h, training=False)
+        maps = tf.concat([attention_map(f, s) for f, s in zip(outs[:-1], sizes)], axis=1)
+        return h, maps
+
+    spec_x = tf.TensorSpec([None, None, None, 3], tf.uint8)
+
+    @tf.function(input_signature=[spec_x])
+    def clean_fn(x):
+        return run(tf.cast(x, tf.float32))
+
+    @tf.function(input_signature=[spec_x, tf.TensorSpec([None, 5], tf.float32)])
+    def view_fn(x, p):
+        return run(augment.VWWAugment.apply(x, augment.params_from_array(p)))
+
+    return clean_fn, view_fn
+
+
+def compute_at_targets(teacher, shard_files, id_index, labels_index, params, parts_dir, layers=AT_TEACHER_LAYERS,
+                       sizes=AT_SIZES, size=160, batch_size=256):
+    """Like compute_targets, with the attention maps: for every view of every training image the teacher's logits
+    and maps. Finished shards are saved to parts_dir (resumable). Returns (clean logits (N, 2), view logits
+    (N, K, 2), clean maps (N, D) float16, view maps (N, K, D) float16) in id_index order."""
+    os.makedirs(parts_dir, exist_ok=True)
+    clean_fn, view_fn = teacher_at_functions(teacher, layers, sizes)
+    n, k = params.shape[:2]
+    dim = sum(s * s for s in sizes)
+    part_of = lambda path: os.path.join(parts_dir, os.path.basename(path).replace('.tfrecord', '.npz'))
+    t0, done_now = time.time(), 0
+    for i, path in enumerate(shard_files):
+        if os.path.exists(part_of(path)):
+            continue
+        t1 = time.time()
+        rows_all, cl_all, cm_all, vl_all, vm_all = [], [], [], [], []
+        for x, y, ids in shard_dataset(path, size, batch_size):
+            ids = ids.numpy()
+            rows = np.searchsorted(id_index, ids)
+            if np.any(rows >= len(id_index)) or np.any(id_index[np.minimum(rows, len(id_index) - 1)] != ids):
+                raise ValueError(f'{os.path.basename(path)}: image ids not in the train split')
+            if np.any(labels_index[rows] != y.numpy()):
+                raise ValueError(f'{os.path.basename(path)}: labels differ from the 96x96 train split')
+            cl, cm = clean_fn(x)
+            vl, vm = [], []
+            for j in range(k):
+                a, b = view_fn(x, params[rows, j])
+                vl.append(a.numpy())
+                vm.append(b.numpy().astype(np.float16))
+            rows_all.append(rows)
+            cl_all.append(cl.numpy())
+            cm_all.append(cm.numpy().astype(np.float16))
+            vl_all.append(np.stack(vl, axis=1))
+            vm_all.append(np.stack(vm, axis=1))
+        tmp = part_of(path) + '.tmp.npz'
+        np.savez(tmp, rows=np.concatenate(rows_all), clean=np.concatenate(cl_all).astype(np.float32),
+                 clean_maps=np.concatenate(cm_all), views=np.concatenate(vl_all).astype(np.float32),
+                 view_maps=np.concatenate(vm_all))
+        os.replace(tmp, part_of(path))
+        done_now += 1
+        left = sum(not os.path.exists(part_of(f)) for f in shard_files)
+        per = (time.time() - t0) / done_now
+        print(f'shard {i + 1}/{len(shard_files)}: {sum(len(r) for r in rows_all)} images in {time.time() - t1:.0f} s; '
+              f'{left} shards left, ETA {left * per / 60:.0f} min', flush=True)
+
+    clean_l = np.full((n, 2), np.nan, np.float32)
+    views_l = np.full((n, k, 2), np.nan, np.float32)
+    clean_m = np.zeros((n, dim), np.float16)
+    views_m = np.zeros((n, k, dim), np.float16)
+    for path in shard_files:
+        z = np.load(part_of(path))
+        clean_l[z['rows']], views_l[z['rows']] = z['clean'], z['views']
+        clean_m[z['rows']], views_m[z['rows']] = z['clean_maps'], z['view_maps']
+    missing = int(np.isnan(clean_l[:, 0]).sum())
+    if missing:
+        raise ValueError(f'{missing} train images have no teacher outputs (shards missing?)')
+    return clean_l, views_l, clean_m, views_m
+
+
+def split_at_targets(teacher, split_dir, id_index, labels_index, layers=AT_TEACHER_LAYERS, sizes=AT_SIZES,
+                     size=160, batch_size=256):
+    """Like split_logits, with the maps: (logits (N, 2), maps (N, D) float16) of the clean images of one split."""
+    import glob
+    clean_fn, _ = teacher_at_functions(teacher, layers, sizes)
+    dim = sum(s * s for s in sizes)
+    logits = np.full((len(id_index), 2), np.nan, np.float32)
+    maps = np.zeros((len(id_index), dim), np.float16)
+    for path in sorted(glob.glob(os.path.join(split_dir, '*.tfrecord'))):
+        for x, y, ids in shard_dataset(path, size, batch_size):
+            ids = ids.numpy()
+            rows = np.searchsorted(id_index, ids)
+            if np.any(rows >= len(id_index)) or np.any(id_index[np.minimum(rows, len(id_index) - 1)] != ids):
+                raise ValueError(f'{os.path.basename(path)}: image ids not in the split')
+            if np.any(labels_index[rows] != y.numpy()):
+                raise ValueError(f'{os.path.basename(path)}: labels differ from the 96x96 split')
+            a, b = clean_fn(x)
+            logits[rows], maps[rows] = a.numpy(), b.numpy().astype(np.float16)
+    missing = int(np.isnan(logits[:, 0]).sum())
+    if missing:
+        raise ValueError(f'{missing} images of the split have no teacher outputs')
+    return logits, maps
+
+
 # ---- Distillation training (notebook 12 and later) ----------------------------------------------------------------
 
 def load_targets(kd_dir, id_train):
@@ -263,9 +417,14 @@ def _trainer_class():
           val_logits given (notebook 12b on): loss = the same KD loss as in training, with the teacher's logits of
           the clean val image (val batches: image, label, row, see eval_dataset); ce and kd are logged as well.
         val_loss (= test_step 'loss') drives early stopping and the LR reduction.
+        Attention transfer (at_maps given, notebook 22 on): the student's attention maps of at_layers are compared
+        with the stored teacher maps of the same view (train) or of the clean val image (val); the loss (train and
+        val) gets + at_beta / 2 * at_loss, logged as 'at' (unweighted at_loss).
         """
 
-        def __init__(self, student, view_params, view_logits, temperature, alpha, seed, val_logits=None, **kwargs):
+        def __init__(self, student, view_params, view_logits, temperature, alpha, seed, val_logits=None,
+                     at_maps=None, val_at_maps=None, at_layers=AT_STUDENT_LAYERS, at_sizes=AT_SIZES, at_beta=0.0,
+                     **kwargs):
             super().__init__(**kwargs)
             self.student = student
             self.view_params = tf.constant(view_params, tf.float32)
@@ -279,10 +438,36 @@ def _trainer_class():
             self.ce_tracker = keras.metrics.Mean(name='ce')
             self.kd_tracker = keras.metrics.Mean(name='kd')
             self.acc_metric = keras.metrics.SparseCategoricalAccuracy(name='acc')
+            # attention transfer (notebook 22 on): stored teacher maps of every view (float16), student layers whose
+            # maps are compared, and the weight beta of the term beta/2 * at_loss
+            self.use_at = at_maps is not None
+            if self.use_at:
+                if val_logits is not None and val_at_maps is None:
+                    raise ValueError('the val loss needs the teacher maps of the clean val images (val_at_maps)')
+                self.at_maps = tf.constant(at_maps, tf.float16)
+                self.val_at_maps = None if val_at_maps is None else tf.constant(val_at_maps, tf.float16)
+                self.at_sizes = tuple(int(v) for v in at_sizes)
+                self.at_beta = float(at_beta)
+                self.feat_model = keras.Model(student.inputs,
+                                              [student.output] + [student.get_layer(n).output for n in at_layers])
+                for n, sz in zip(at_layers, self.at_sizes):
+                    if student.get_layer(n).output.shape[1] != sz:
+                        raise ValueError(f'{n}: map {student.get_layer(n).output.shape}, expected {sz}x{sz}')
+                if int(at_maps.shape[-1]) != sum(v * v for v in self.at_sizes):
+                    raise ValueError(f'teacher maps have {at_maps.shape[-1]} values, sizes {self.at_sizes}')
+                self.at_tracker = keras.metrics.Mean(name='at')
 
         @property
         def metrics(self):
-            return [self.loss_tracker, self.ce_tracker, self.kd_tracker, self.acc_metric]
+            m = [self.loss_tracker, self.ce_tracker, self.kd_tracker, self.acc_metric]
+            return m + [self.at_tracker] if self.use_at else m
+
+        def _forward(self, x, training):
+            """(student logits, student attention maps or None)."""
+            if not self.use_at:
+                return self.student(x, training=training), None
+            outs = self.feat_model(x, training=training)
+            return outs[0], tf.concat([attention_map(f) for f in outs[1:]], axis=1)
 
         def call(self, x, training=False):
             return self.student(x, training=training)
@@ -295,9 +480,12 @@ def _trainer_class():
             teacher_logits = tf.gather_nd(self.view_logits, idx)
             x = augment.VWWAugment.apply(x, augment.params_from_array(p))
             with tf.GradientTape() as tape:
-                student_logits = self.student(x, training=True)
+                student_logits, student_maps = self._forward(x, training=True)
                 ce, kd = hinton_loss_parts(y, student_logits, teacher_logits, self.temperature)
                 loss = self.alpha * kd + (1.0 - self.alpha) * ce
+                if self.use_at:
+                    at = at_loss(student_maps, tf.cast(tf.gather_nd(self.at_maps, idx), tf.float32), self.at_sizes)
+                    loss += 0.5 * self.at_beta * at
                 if self.student.losses:
                     loss += tf.add_n(self.student.losses)
             grads = tape.gradient(loss, self.student.trainable_variables)
@@ -307,12 +495,14 @@ def _trainer_class():
             self.ce_tracker.update_state(ce, sample_weight=w)
             self.kd_tracker.update_state(kd, sample_weight=w)
             self.acc_metric.update_state(y, student_logits)
+            if self.use_at:
+                self.at_tracker.update_state(at, sample_weight=w)
             return {m.name: m.result() for m in self.metrics}
 
         def test_step(self, data):
             import tf_keras as keras
             x, y = data[0], data[1]
-            logits = self.student(x, training=False)
+            logits, maps = self._forward(x, training=False)
             w = tf.cast(tf.shape(y)[0], tf.float32)          # the last val batch is smaller: weight by batch size
             if self.val_logits is None:
                 ce = tf.reduce_mean(keras.losses.sparse_categorical_crossentropy(y, logits, from_logits=True))
@@ -321,7 +511,12 @@ def _trainer_class():
                 return {'loss': self.loss_tracker.result(), 'acc': self.acc_metric.result()}
             teacher_logits = tf.gather(self.val_logits, data[2])
             ce, kd = hinton_loss_parts(y, logits, teacher_logits, self.temperature)
-            self.loss_tracker.update_state(self.alpha * kd + (1.0 - self.alpha) * ce, sample_weight=w)
+            loss = self.alpha * kd + (1.0 - self.alpha) * ce
+            if self.use_at:
+                at = at_loss(maps, tf.cast(tf.gather(self.val_at_maps, data[2]), tf.float32), self.at_sizes)
+                loss += 0.5 * self.at_beta * at
+                self.at_tracker.update_state(at, sample_weight=w)
+            self.loss_tracker.update_state(loss, sample_weight=w)
             self.ce_tracker.update_state(ce, sample_weight=w)
             self.kd_tracker.update_state(kd, sample_weight=w)
             self.acc_metric.update_state(y, logits)
@@ -330,7 +525,10 @@ def _trainer_class():
     return KDTrainer
 
 
-def make_trainer(student, view_params, view_logits, temperature, alpha, seed, val_logits=None, name='kd_trainer'):
-    """KDTrainer (see _trainer_class) around `student`; compile it with an optimizer only."""
+def make_trainer(student, view_params, view_logits, temperature, alpha, seed, val_logits=None, name='kd_trainer',
+                 **at_kwargs):
+    """KDTrainer (see _trainer_class) around `student`; compile it with an optimizer only.
+    at_kwargs (attention transfer, notebook 22 on): at_maps, val_at_maps, at_layers, at_sizes, at_beta; with at_maps
+    the loss gets + at_beta / 2 * at_loss(student maps, teacher maps)."""
     return _trainer_class()(student, view_params, view_logits, temperature, alpha, seed, val_logits=val_logits,
-                            name=name)
+                            name=name, **at_kwargs)
