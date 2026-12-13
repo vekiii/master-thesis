@@ -81,6 +81,7 @@ MyDrive/master_rad/
 | 20 | [20_train_edgedcnet9_takd_asistent_cnn.ipynb](notebooks/20_train_edgedcnet9_takd_asistent_cnn.ipynb) | T4 GPU | TAKD step 3: EdgeDCNet9 09 from scratch with Hinton KD from the assistant (12b settings: T 4, α 0.9, val KD loss); only the soft labels differ from 12b |
 | 21 | [21_teacher_attention_maps.ipynb](notebooks/21_teacher_attention_maps.ipynb) | T4 GPU | Teacher attention maps (attention transfer, Zagoruyko & Komodakis 2017) for the same 32 views and the clean val images: 3 layers resized to the student's 12×12, 6×6, 3×3 (`kd.compute_at_targets`); re-checks the logits of notebook 11; run once |
 | 22 | [22_train_edgedcnet9_kd_hinton_at.ipynb](notebooks/22_train_edgedcnet9_kd_hinton_at.ipynb) | T4 GPU | 12b + attention transfer: the student (09, from scratch) also matches the teacher's attention maps, loss + β/2 · AT (β 50); only this term differs from 12b |
+| 23 | [23_train_teacher_mobilenetv2_96.ipynb](notebooks/23_train_teacher_mobilenetv2_96.ipynb) | T4 GPU | MobileNetV2 (ImageNet) with the notebook 02 recipe at 96×96 (student's data): how much of the teacher–student gap is resolution; a possible second teacher |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
