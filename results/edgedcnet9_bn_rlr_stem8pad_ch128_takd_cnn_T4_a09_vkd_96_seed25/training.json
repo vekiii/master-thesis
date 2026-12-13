@@ -1,0 +1,187 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_takd_cnn_T4_a09_vkd_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, TAKD: Hinton KD from the CNN assistant T=4 alpha=0.9)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_takd_cnn_T4_a09_vkd_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "Hinton KD: alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton (TAKD step 3: teacher assistant -> student)",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "asistent_cnn_kd_T4_a09_vkd_96_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 96,
+      "targets": "asistent_cnn_kd_T4_a09_vkd_96_seed25_k32_seed25",
+      "chain": [
+        "teacher_mobilenetv2_160_seed25",
+        "asistent_cnn_kd_T4_a09_vkd_96_seed25",
+        "student"
+      ],
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator"
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) on the clean val images, assistant logits of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 124,
+    "best_epoch": 104,
+    "best_val_loss": 0.59914,
+    "best_val_acc": 0.8411,
+    "best_val_ce": 0.41147,
+    "mean_epoch_time_s": 26.4,
+    "total_train_time_min": 54.5,
+    "lr_at_best_epoch": 6.25000029685907e-05,
+    "final_lr": 1.5625000742147677e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 54,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 65,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 82,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 98,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 112,
+        "lr": 3.125000148429535e-05
+      },
+      {
+        "after_epoch": 120,
+        "lr": 1.5625000742147677e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.8411,
+      "precision": 0.84725,
+      "recall": 0.8155,
+      "f1": 0.83107,
+      "specificity": 0.86467,
+      "balanced_accuracy": 0.84008,
+      "confusion": {
+        "tp": 4504,
+        "fp": 812,
+        "tn": 5188,
+        "fn": 1019
+      },
+      "roc_auc": 0.91764
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.82777,
+      "precision": 0.82933,
+      "recall": 0.79921,
+      "f1": 0.81399,
+      "specificity": 0.85325,
+      "balanced_accuracy": 0.82623,
+      "confusion": {
+        "tp": 3037,
+        "fp": 625,
+        "tn": 3634,
+        "fn": 763
+      },
+      "roc_auc": 0.90507
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.8411,
+      "mean_confidence": 0.90128,
+      "ece": 0.06146,
+      "nll": 0.41147
+    },
+    "test": {
+      "accuracy": 0.82777,
+      "mean_confidence": 0.89864,
+      "ece": 0.07087,
+      "nll": 0.446
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.85097,
+    "student_right_teacher_wrong": 173,
+    "student_wrong_teacher_right": 1028
+  },
+  "assistant_agreement_test": {
+    "decision_agreement": 0.86897,
+    "student_right_assistant_wrong": 321,
+    "student_wrong_assistant_right": 735
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "c3ac249 Add assistant outputs for distillation and analysis results for model asistent_cnn_kd_T4_a09_vkd_96_seed25"
+  },
+  "session_time_s": 3847
+}
