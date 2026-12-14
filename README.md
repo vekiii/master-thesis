@@ -86,6 +86,7 @@ MyDrive/master_rad/
 | 25 | [25_train_edgedcnet13_depth.ipynb](notebooks/25_train_edgedcnet13_depth.ipynb) | T4 GPU | 09 + 4 stride-1 blocks at 12×12, 6×6, 3×3 (EdgeDCNet13, 66 K params, 2.61 M MACs, same arena), CE from scratch |
 | 26 | [26_train_edgedcnet9_convhead.ipynb](notebooks/26_train_edgedcnet9_convhead.ipynb) | T4 GPU | 09 with a per-position Conv2D(2, 1×1) head and a global max (`head='conv_gmp'`), CE from scratch |
 | 27 | [27_train_edgedcnet9_b2s1.ipynb](notebooks/27_train_edgedcnet9_b2s1.ipynb) | T4 GPU | 09 with block 2 at stride 1 (early layers at 48×48, last map 6×6, GMP head; 5.28 M MACs), CE from scratch |
+| 28 | [28_train_edgedcnet9_b2s1_kd_hinton.ipynb](notebooks/28_train_edgedcnet9_b2s1_kd_hinton.ipynb) | T4 GPU | Hinton KD (12b recipe: T 4, α 0.9, val KD loss) on the architecture of 27 (block 2 at stride 1), from scratch |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
