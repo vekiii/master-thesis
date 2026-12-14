@@ -1485,6 +1485,25 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
 Files: `results/<run>/{int8,fp32}_pc{.json,_outputs.csv}`; `.tflite` and conversion JSONs on Drive next to the Keras
 models.
 
+**PTQ audit (2026-12-14, 12b INT8 file and the saved per-image outputs; nothing re-run on the test split).** The INT8
+file is a real integer model: no float32 tensor at all, input and output int8, 36,489 weights stored as int8 (40 of
+69 constant tensors with per-channel scales) and 874 biases as int32 – the 37,354 deployed parameters; constants
+take 40.0 KB (FP32 file: 149.5 KB), the remaining 42 KB of the 82 KB file are the graph, the quantization parameters
+and the tensor names (which is why the file is 2.1× and not 4× smaller). The small accuracy loss is expected: PTQ
+does not remove parameters or change the network, it stores each weight with 255 levels instead of float32; with
+per-channel scales the weights use a good part of the int8 range (mean |q| 35–65 in the 1×1 and depthwise layers of
+blocks 7–9) and the ReLU6 activations are bounded. The INT8 logit gap correlates with the float one at 0.995 (mean
+|difference| 0.40 against a mean |gap| of 4.28), so only images close to the decision boundary change (3.0 %), in
+both directions. The MCU (integer ESP-NN kernels, an independent implementation) reproduces the PC decisions on
+8,058 / 8,059 images.
+
+**Ties.** With the coarse int8 output step (12b: 0.071 per logit) some images get two equal output values. The
+common postprocess rule (PC and MCU) treats a tie as P(person) = 0.5 → "person". 12b: 42 ties (31 of them no-person
+images), so its INT8 accuracy is 0.8265 with this rule and 0.8290 if a tie were "no person" (FP32 0.8295); 09: 81
+ties, 0.8147 vs 0.8161 (FP32 0.8170); 10: 74 ties, 0.8166 vs 0.8176; teacher: 22 ties, 0.9309 vs 0.9299. The PTQ
+loss of the students is therefore 0.05–0.3 pp depending on an arbitrary tie rule; all reported numbers use the
+same rule ("person") everywhere.
+
 ## ESP32-S3 measurements
 
 Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
