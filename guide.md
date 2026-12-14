@@ -72,6 +72,9 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 22 `22_train_edgedcnet9_kd_hinton_at` | T4 GPU, ~1–1.5 h (estimate) | 21, push | 12b + attention transfer, β 50 (run `edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_at50_vkd_96_seed25`, model in `models/student/`); also reports the cosine similarity of the student's and the teacher's attention maps on val for this run and for 12b |
 | 23 `23_train_teacher_mobilenetv2_96` | T4 GPU, ~1–2 h (estimate) | push | MobileNetV2 1.0 at 96×96, notebook 02 recipe (2 phases, patience 5, mixed precision) on the `vww_96` arrays (run `teacher_mobilenetv2_96_seed25`, model in `models/teacher/`); writes `test_outputs_float32.csv` and an image-by-image comparison with the 160×160 teacher |
 | 24 `24_qat_edgedcnet9_kd` | T4 GPU, ~30–60 min (estimate) | 12b, 11, push | QAT of 12b (Adam 1e-4, LR plateau 4, ES 10, KD loss as 12b); run `edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25`; writes `models/student/<run>.qat.weights.h5` and `<run>_int8.tflite` + `.json` (converted in the notebook; then `eval_tflite.py` and `mcu_run.py` on that file as usual; no `convert_tflite.py` step) |
+| 25 `25_train_edgedcnet13_depth` | T4 GPU, ~1–1.5 h (estimate) | push | 09 + 4 stride-1 blocks, CE (run `edgedcnet13_bn_rlr_stem8pad_ch128_96_seed25`) |
+| 26 `26_train_edgedcnet9_convhead` | T4 GPU, ~1 h (estimate) | push (`src/models.py`: `head='conv_gmp'`) | 09 with the per-position 1×1 conv head + global max, CE (run `edgedcnet9_bn_rlr_stem8pad_ch128_convhead_96_seed25`) |
+| 27 `27_train_edgedcnet9_b2s1` | T4 GPU, ~1.5–2 h (estimate) | push | 09 with block 2 at stride 1, GMP head, CE (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_96_seed25`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

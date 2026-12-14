@@ -83,6 +83,9 @@ MyDrive/master_rad/
 | 22 | [22_train_edgedcnet9_kd_hinton_at.ipynb](notebooks/22_train_edgedcnet9_kd_hinton_at.ipynb) | T4 GPU | 12b + attention transfer: the student (09, from scratch) also matches the teacher's attention maps, loss + β/2 · AT (β 50); only this term differs from 12b |
 | 23 | [23_train_teacher_mobilenetv2_96.ipynb](notebooks/23_train_teacher_mobilenetv2_96.ipynb) | T4 GPU | MobileNetV2 (ImageNet) with the notebook 02 recipe at 96×96 (student's data): how much of the teacher–student gap is resolution; a possible second teacher |
 | 24 | [24_qat_edgedcnet9_kd.ipynb](notebooks/24_qat_edgedcnet9_kd.ipynb) | T4 GPU | Quantization-aware training (tfmot, `src/quant.py`) of 12b with the 12b KD loss, from the 12b weights; writes the QAT weights and the INT8 `.tflite` (no calibration set) |
+| 25 | [25_train_edgedcnet13_depth.ipynb](notebooks/25_train_edgedcnet13_depth.ipynb) | T4 GPU | 09 + 4 stride-1 blocks at 12×12, 6×6, 3×3 (EdgeDCNet13, 66 K params, 2.61 M MACs, same arena), CE from scratch |
+| 26 | [26_train_edgedcnet9_convhead.ipynb](notebooks/26_train_edgedcnet9_convhead.ipynb) | T4 GPU | 09 with a per-position Conv2D(2, 1×1) head and a global max (`head='conv_gmp'`), CE from scratch |
+| 27 | [27_train_edgedcnet9_b2s1.ipynb](notebooks/27_train_edgedcnet9_b2s1.ipynb) | T4 GPU | 09 with block 2 at stride 1 (early layers at 48×48, last map 6×6, GMP head; 5.28 M MACs), CE from scratch |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
