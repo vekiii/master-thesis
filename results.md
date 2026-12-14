@@ -1471,6 +1471,45 @@ Where the remaining errors of 12b lie (by the largest person's share of the imag
   all its student-only errors it would reach (8,059 − 363) / 8,059 = 95.5 % on test, i.e. above the teacher. The
   realistic target is much lower; the table quantifies how far each KD variant moves toward it.
 
+### ★ Thesis highlight: keeping the early layers at a higher resolution – the user's idea that broke the student's ceiling (2026-12-14)
+
+> **Finding.** Removing a single downsampling step in the early layers of the student (block 2 at stride 1 instead
+> of 2, idea of the author of the thesis, 2026-12-12) raised EdgeDCNet from 81.70 % to **83.78 %** with CE and,
+> combined with Hinton KD, to **85.63 %** – with exactly the same 37,354 parameters. It is the largest gain of any
+> single change of the student, the only one that broke the ~84 % training-accuracy ceiling that every distillation
+> method had hit (TAKD, attention transfer, T / α), and it made the student as accurate as a 304 K-parameter CNN.
+
+| Model (test, 8,059 images) | Block 2 stride | Internal maps (blocks 1–9) | Params | MACs | Train acc | Test acc | Clean no-person | Persons > 10 % |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| 09 (CE) | 2 | 48, 24, 24, 12, 12, 6, 6, 3, 3 | 37,354 | 1.93 M | 0.832 | 0.8170 | 0.877 | 0.824 |
+| 12b (09 + KD) | 2 | as 09 | 37,354 | 1.93 M | 0.844 | 0.8295 | 0.860 | 0.882 |
+| **27 (CE)** | **1** | 48, 48, 48, 24, 24, 12, 12, 6, 6 | 37,354 | 5.28 M | **0.858** | **0.8378** | **0.899** | 0.865 |
+| **28 (27 + KD)** | **1** | as 27 | 37,354 | 5.28 M | **0.872** | **0.8563** | 0.889 | **0.913** |
+| CNN assistant 16 (CE) | – | 48, 24, 12, 6 | 304,594 | ~41 M | – | 0.8564 | 0.887 | 0.907 |
+| 10 (09, block 8 stride 1) | 2 | 48, 24, 24, 12, 12, 6, 6, 6, 6 | 37,354 | 2.64 M | – | 0.8185 | 0.869 | 0.841 |
+
+Why it matters for the thesis:
+
+* **Capacity is not only the number of parameters.** The same weights are applied at 4× more positions in blocks
+  3–9; the network computes 2.7× more and fits the data better (training accuracy 0.832 → 0.858 with the same weights
+  and data). For a microcontroller this is a different trade-off than adding parameters: Flash stays the same, the
+  cost moves to latency and activation memory (to be measured on the ESP32-S3).
+* **Where the resolution is kept matters.** Higher resolution only in the last two blocks (notebook 10) gave
+  nothing (+0.15 pp); keeping it in the middle blocks (24×24 / 12×12 instead of 12×12 / 6×6), where parts and
+  objects are formed, is what helps.
+* **It fixed the error type that distillation could not.** The false alarms on clean no-person images (the largest
+  error group of every EdgeDCNet, and the one KD even made worse: 09 0.877 → 12b 0.860) dropped to 0.899. The
+  expectation stated before the run (that early resolution would help tiny persons and not the false alarms) was
+  wrong: tiny persons did not change (0.524), the false alarms did.
+* **It makes distillation work better.** On this student the same KD recipe gives +1.85 pp (19 % of the gap to the
+  teacher) instead of +1.25 pp (11 %) – the positive confirmation of the capacity finding above.
+* **The cost on the ESP32-S3 (measured, INT8, ESP-NN):** 42.79 ms per inference instead of 23.36 ms (1.83× for 2.7×
+  the MACs: ESP-NN handles the larger maps more efficiently per MAC) and an arena of 103.3 KB instead of 85.1 KB
+  (+21 %, still internal SRAM); the model file is the same size (82.9 KB). PTQ keeps the accuracy (85.57 % INT8 on
+  the PC and on the device, identical decisions on all 8,059 images). 85.6 % at 43 ms on a 240 MHz microcontroller,
+  against 82.6 % at 23 ms (12b) and 93.1 % at 661 ms (teacher).
+* Caveats: one seed per run.
+
 ### ★ Thesis highlight: the teacher-assistant experiment – the limit is the student's capacity, not the teacher–student gap (2026-12-13)
 
 > **Finding.** The modest gain that Hinton KD gives EdgeDCNet9 (+1.25 pp) is not caused by the size gap between the
@@ -1555,6 +1594,9 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 + attention transfer β=50 (val KD loss) @96 | Keras float32 | Colab T4 | 0.8285 | 0.8293 | 0.8013 | 0.8150 | 0.8528 | 0.9058 | 3045 / 627 / 3632 / 755 |
 | EdgeDCNet9 (09) with block 2 at stride 1 (CE) @96 | Keras float32 | Colab T4 | 0.8378 | 0.8597 | 0.7840 | 0.8201 | 0.8859 | 0.9169 | 2979 / 486 / 3773 / 821 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD T=4 α=0.9 (val KD loss) @96 | Keras float32 | Colab T4 | **0.8563** | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
+| EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
+| EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
+| EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
@@ -1645,6 +1687,7 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
 | 09 | 0.8147 | 61 / 65 | −0.04 | 0.15 | – | – |
 | 10 (6×6) | 0.8166 | 138 / 41 | −0.12 | 0.20 | 0.058 | −7.9 … 7.4 |
 | 12b (KD) | 0.8265 | 131 / 109 | −0.11 | 0.40 | 0.071 | −10.9 … 10.8 |
+| 28 (block 2 stride 1 + KD) | 0.8557 | 116 / 81 | – | – | 0.074 | – |
 
 **Analysis.**
 
@@ -1683,6 +1726,17 @@ ties, 0.8147 vs 0.8161 (FP32 0.8170); 10: 74 ties, 0.8166 vs 0.8176; teacher: 22
 loss of the students is therefore 0.05–0.3 pp depending on an arbitrary tie rule; all reported numbers use the
 same rule ("person") everywhere.
 
+**28 (block 2 stride 1 + KD), PTQ INT8 and ESP32-S3 (2026-12-14).** Conversion with the fixed 1,500-image calibration
+set: 82,936 B (12b 82,120 B), ops `CONV_2D, DEPTHWISE_CONV_2D, FULLY_CONNECTED, MUL, PAD, REDUCE_MAX`, input
+`pixel − 128`, output scale 0.074; Keras vs INT8 on the calibration images 97.3 % equal decisions. FP32 `.tflite` =
+Keras (identical confusion matrix). INT8 on the PC: **0.8557** (−0.06 pp against float, 197 flips: 101 / 96,
+McNemar p = 0.78); the operating point moves a little towards "no person" (recall 0.839 → 0.825, specificity
+0.872 → 0.883; flips person → no person 116, no person → person 81); 38 output ties (20 no-person), 0.8559 if ties
+counted as "no person". ESP32-S3 (ESP-NN): 0.8557, the same decision as the PC on all 8,059 images (8,021 identical
+outputs, the rest within 1 LSB), **42.79 ms** per inference (bench, 50 runs, std 5 µs; 12b 23.36 ms), arena
+**103,308 B** in internal SRAM (12b 85,148 B). Analysis: PTQ is again practically lossless; the price of the higher
+internal resolution on the device is 1.83× the latency and +21 % arena, the Flash size is unchanged.
+
 ## ESP32-S3 measurements
 
 Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
@@ -1696,6 +1750,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | 09 (stem 8 + ch 8…128) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | 23.37 ms | 23.91 ms | 85,148 B | internal SRAM | 79,832 B |
 | 10 (09 + 6×6 internal res.) @96 | INT8 | ESP-NN | 0.8166 | 8059 / 8059 | 8048 / 8059 (max 1 LSB) | 28.11 ms | 28.67 ms | 85,052 B | internal SRAM | 80,704 B |
 | 12b (09 + Hinton KD T = 4) @96 | INT8 | ESP-NN | 0.8264 | 8058 / 8059 | 8031 / 8059 (max 1 LSB) | 23.36 ms | 23.93 ms | 85,148 B | internal SRAM | 82,120 B |
+| **28 (block 2 stride 1 + KD) @96** | INT8 | ESP-NN | **0.8557** | 8059 / 8059 | 8021 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 
 **09, INT8, ESP-NN (2026-12-11).**
@@ -1846,10 +1901,10 @@ values came from a tool summary of the HTML page, not from a verbatim read: **ve
 |---|---|---:|---:|---:|---:|---:|---:|
 | EdgeDCNet9 original (03) | 96×96 | 0.7593 | – | 11,366 | ~0.9 M | – | – |
 | 09 (BN, stem 8, channels 8…128) | 96×96 | 0.8170 | 0.8147 | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
-| 12b (09 + Hinton KD, T 4, α 0.9) | 96×96 | **0.8295** | **0.8264** | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
+| 12b (09 + Hinton KD, T 4, α 0.9) | 96×96 | 0.8295 | 0.8264 | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
 | 20 (09 + TAKD via asistent cnn + KD) | 96×96 | 0.8278 | – | 37,354 | 1.93 M | – | – |
 | 27 (09, block 2 stride 1, CE) | 96×96 | 0.8378 | – | 37,354 | 5.28 M | ~145 KB (est.) | – |
-| **28 (27 + Hinton KD)** | 96×96 | **0.8563** | – | 37,354 | 5.28 M | ~145 KB (est.) | – |
+| **28 (27 + Hinton KD)** | 96×96 | **0.8563** | **0.8557** | 37,354 | 5.28 M | 103.3 KB | 42.8 ms |
 | asistent cnn (16, teacher assistant) | 96×96 | 0.8564 | – | 304,594 | ~41 M | – | – |
 | asistent ds (17, teacher assistant) | 96×96 | 0.8470 | – | 293,890 | ~21 M | – | – |
 | asistent cnn + KD (18, distilled teacher assistant) | 96×96 | 0.8791 | – | 304,594 | ~41 M | – | – |
