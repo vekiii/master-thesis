@@ -1,0 +1,118 @@
+{
+  "run": "teacher_mobilenetv2_96_seed25",
+  "model": {
+    "name": "MobileNetV2 (notebook 02 recipe at 96x96)",
+    "alpha": 1.0,
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "imagenet",
+    "head": "GAP -> Dropout -> Dense(2) logits",
+    "params": 2260546,
+    "path": "/content/drive/MyDrive/master_rad/models/teacher/teacher_mobilenetv2_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "dropout": 0.2,
+    "phase1_lr": 0.001,
+    "phase2_lr": 1e-05,
+    "optimizer": "Adam",
+    "loss": "softmax CE (from logits), no class weights",
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 5,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": true,
+    "deterministic": true,
+    "data": "data/vww_96 arrays (from the COCO originals, Lanczos, whole image stretched)"
+  },
+  "phase1": {
+    "epochs_run": 10,
+    "best_epoch": 5,
+    "best_val_loss": 0.31678,
+    "best_val_acc": 0.86687,
+    "mean_epoch_time_s": 26.7
+  },
+  "phase2": {
+    "epochs_run": 13,
+    "best_epoch": 8,
+    "best_val_loss": 0.22864,
+    "best_val_acc": 0.90896,
+    "mean_epoch_time_s": 88.1
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.90879,
+      "precision": 0.92835,
+      "recall": 0.87742,
+      "f1": 0.90217,
+      "specificity": 0.93767,
+      "balanced_accuracy": 0.90754,
+      "confusion": {
+        "tp": 4846,
+        "fp": 374,
+        "tn": 5626,
+        "fn": 677
+      },
+      "roc_auc": 0.96667
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.90445,
+      "precision": 0.927,
+      "recall": 0.86553,
+      "f1": 0.89521,
+      "specificity": 0.93919,
+      "balanced_accuracy": 0.90236,
+      "confusion": {
+        "tp": 3289,
+        "fp": 259,
+        "tn": 4000,
+        "fn": 511
+      },
+      "roc_auc": 0.96501
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.90879,
+      "mean_confidence": 0.92278,
+      "ece": 0.01659,
+      "nll": 0.22862
+    },
+    "test": {
+      "accuracy": 0.90445,
+      "mean_confidence": 0.92219,
+      "ece": 0.01781,
+      "nll": 0.23269
+    }
+  },
+  "teacher160_comparison_test": {
+    "teacher160_accuracy": 0.93386,
+    "decision_agreement": 0.93659,
+    "right_96_wrong_160": 137,
+    "wrong_96_right_160": 374
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "ec27ae8 Add MobileNetV2 training notebook and update documentation"
+  },
+  "session_time_s": 1563
+}

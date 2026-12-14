@@ -1144,6 +1144,54 @@ against 09 619 / 526 (+1.15 pp, p = 0.007); against 20 503 / 497 (+0.07 pp, p = 
   method of the plan; with this result its expected gain for the 37 K student is small as well.
 * One seed, β = 50 only (chosen to make the AT term the same order as the KD term); calibration and deployment as 12b.
 
+### Teacher at the student's resolution: MobileNetV2 α = 1.0, 96×96 (notebook 23, 2026-12-14)
+
+The notebook 02 recipe with one change, the input 160×160 → 96×96 (the student's `vww_96` arrays, made directly from
+the COCO originals): ImageNet weights, head GAP → Dropout 0.2 → Dense(2) logits, phase 1 frozen backbone (Adam 1e-3),
+phase 2 whole network (Adam 1e-5), early stopping on val loss with patience 5 in each phase, mixed precision, seed
+25. 2,260,546 parameters (as at 160). Run `teacher_mobilenetv2_96_seed25`, model in `models/teacher/`. git `ec27ae8`.
+Session 26 min.
+
+| Run | Phase 1 epochs (best) | Phase 1 val acc | Phase 2 epochs (best) | Val acc (best) | s / epoch (phase 2) |
+|---|---:|---:|---:|---:|---:|
+| `teacher_mobilenetv2_160_seed25` (02) | 9 (4) | 0.8905 | 16 (11) | 0.9320 | 209 |
+| `teacher_mobilenetv2_96_seed25` (23) | 10 (5) | 0.8669 | 13 (8) | 0.9090 | 88 |
+
+Test (8,059 images), Keras float32: **accuracy 0.9045**, precision 0.9270, recall 0.8655, F1 0.8952, specificity
+0.9392, ROC AUC 0.9650; confusion TP/FP/TN/FN 3289 / 259 / 4000 / 511. Val: accuracy 0.9088, F1 0.9022, ROC AUC
+0.9667. Calibration (test): mean confidence 0.922, ECE 0.018, NLL 0.233. Train accuracy at the end of phase 2: 0.932.
+
+Against the teacher at 160×160 (McNemar, exact): 160 alone right on 374 images, 96 alone on 137 (−2.94 pp,
+p = 2·10⁻²⁶); decision agreement 93.7 %. Against the distilled CNN assistant (18): 490 / 286 (+2.53 pp, p = 2·10⁻¹³).
+
+| Test accuracy by group | 09 | 12b | Assistant + KD (18) | **MobileNetV2 @96 (23)** | MobileNetV2 @160 |
+|---|---:|---:|---:|---:|---:|
+| No person, clean (3,758) | 0.877 | 0.860 | 0.920 | **0.953** | 0.974 |
+| No person, tiny person < 0.5 % (501) | 0.776 | 0.760 | 0.828 | 0.836 | 0.868 |
+| Person < 2 % (584) | 0.536 | 0.565 | 0.598 | 0.584 | 0.656 |
+| Person 2–10 % (1,465) | 0.782 | 0.818 | 0.851 | 0.866 | 0.911 |
+| Person > 10 % (1,751) | 0.824 | 0.882 | 0.922 | **0.959** | 0.978 |
+
+**Analysis.**
+
+* **The same network loses 2.9 pp when it sees 96×96 instead of 160×160** (90.45 % vs 93.39 %, p = 2·10⁻²⁶). Of
+  the 11.7 pp between the 160×160 teacher and the student 09 (or 10.4 pp to 12b), about a quarter is the input
+  resolution and three quarters is the network (capacity and ImageNet pre-training): 93.4 → 90.4 (resolution)
+  → 82.9 / 81.7 (12b / 09). This quantifies the capacity finding from the other side.
+* **Resolution matters most for small persons**, as expected: persons < 2 % lose 7.2 pp (0.656 → 0.584), 2–10 %
+  4.5 pp, the no-person images with a tiny person 3.2 pp; large persons (−1.9 pp) and clean no-person images
+  (−2.1 pp) much less. At 96×96 the tiny persons are at the level of the 37 K student (12b 0.565): for them the
+  input resolution, not the network, is the limit.
+* **The student's main weakness is not resolution.** On clean no-person images (the largest error group of every
+  EdgeDCNet model) MobileNetV2 at 96×96 is right on 95.3 % (12b 86.0 %), and on large persons on 95.9 % (12b 88.2 %):
+  the same input carries the information, a larger pre-trained network uses it. 887 of 12b's 1,374 test errors
+  (65 %) are images this 96×96 teacher classifies correctly (160×160 teacher: 1,011, 74 %).
+* **It passes the ~90 % threshold of the plan** and is better calibrated than every distilled model (ECE 0.018).
+  As a teacher it is 2.5 pp better than the distilled CNN assistant (also 96×96) and 2.9 pp weaker than the 160×160
+  teacher, with the same input, the same views and the same feature-map sizes as the student (48, 24, 12, 6, 3),
+  so next step of the plan: Hinton KD from it (12b recipe), then FitNets.
+* Training was fast: 23 epochs, 26 min in total (the 160×160 teacher: 25 epochs, 66 min).
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
@@ -1296,6 +1344,7 @@ in the training notebook (not a deployable file).
 | Model | Format | Where | Accuracy | Precision | Recall | F1 | Specificity | ROC AUC | TP / FP / TN / FN |
 |-------|--------|-------|---------:|----------:|-------:|---:|------------:|--------:|-------------------|
 | Teacher MobileNetV2 1.0 @160 | Keras float32 | Colab T4 | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
+| MobileNetV2 1.0 @96 (notebook 02 recipe at the student's resolution) | Keras float32 | Colab T4 | 0.9045 | 0.9270 | 0.8655 | 0.8952 | 0.9392 | 0.9650 | 3289 / 259 / 4000 / 511 |
 | Teacher MobileNetV2 1.0 @160 | FP32 `.tflite` | PC | 0.9339 | 0.9546 | 0.9026 | 0.9279 | 0.9617 | 0.9780 | 3430 / 163 / 4096 / 370 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | PC | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
@@ -1335,7 +1384,7 @@ GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR pla
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
 F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097.
 
-Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787.
+Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
 
 INT8 PTQ: 500 calibration images (first 500 of train shard 000, random by construction), full-integer with int8
@@ -1605,6 +1654,7 @@ values came from a tool summary of the HTML page, not from a verbatim read: **ve
 | asistent ds (17, teacher assistant) | 96×96 | 0.8470 | – | 293,890 | ~21 M | – | – |
 | asistent cnn + KD (18, distilled teacher assistant) | 96×96 | 0.8791 | – | 304,594 | ~41 M | – | – |
 | Teacher MobileNetV2 1.0 | 160×160 | 0.9339 | 0.9309 | ~2.21 M | – | 942 KB (PSRAM) | 660.6 ms |
+| MobileNetV2 1.0 (23, same recipe) | 96×96 | 0.9045 | – | ~2.21 M | – | – | – |
 
 **Analysis.**
 
