@@ -1,0 +1,224 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 12b (stem 8, channels 8-128, Hinton KD T=4 alpha=0.9) + QAT INT8",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_96_seed25",
+    "qat": {
+      "tool": "tensorflow-model-optimization quantize_model, default 8-bit scheme",
+      "rescaling": "output-only quantize config (quant.OutputQuantizeConfig)",
+      "weights": "int8 per channel",
+      "activations": "int8, moving-average ranges",
+      "init": "trained 12b weights"
+    },
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25.qat.weights.h5",
+    "int8_tflite": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25_int8.tflite"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.0001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 4,
+      "min_lr": 1e-06
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "Hinton KD: alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator"
+    },
+    "note": "test_outputs_float32.csv and metrics_float32 = the QAT Keras model (fake quantization in float32)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 10,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) on the clean val images, teacher logits of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": false
+  },
+  "training": {
+    "epochs_run": 16,
+    "best_epoch": 6,
+    "best_val_loss": 1.00369,
+    "best_val_acc": 0.83164,
+    "best_val_ce": 0.42701,
+    "mean_epoch_time_s": 43.9,
+    "total_train_time_min": 11.7,
+    "lr_at_best_epoch": 4.999999873689376e-05,
+    "final_lr": 1.249999968422344e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 5,
+        "lr": 4.999999873689376e-05
+      },
+      {
+        "after_epoch": 10,
+        "lr": 2.499999936844688e-05
+      },
+      {
+        "after_epoch": 14,
+        "lr": 1.249999968422344e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.83112,
+      "precision": 0.83151,
+      "recall": 0.81224,
+      "f1": 0.82176,
+      "specificity": 0.8485,
+      "balanced_accuracy": 0.83037,
+      "confusion": {
+        "tp": 4486,
+        "fp": 909,
+        "tn": 5091,
+        "fn": 1037
+      },
+      "roc_auc": 0.91273
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.82802,
+      "precision": 0.82238,
+      "recall": 0.81026,
+      "f1": 0.81628,
+      "specificity": 0.84386,
+      "balanced_accuracy": 0.82706,
+      "confusion": {
+        "tp": 3079,
+        "fp": 665,
+        "tn": 3594,
+        "fn": 721
+      },
+      "roc_auc": 0.9058
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.83112,
+      "mean_confidence": 0.89703,
+      "ece": 0.06591,
+      "nll": 0.42701
+    },
+    "test": {
+      "accuracy": 0.82802,
+      "mean_confidence": 0.89736,
+      "ece": 0.06969,
+      "nll": 0.44161
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.85048,
+    "student_right_teacher_wrong": 176,
+    "student_wrong_teacher_right": 1029
+  },
+  "int8_tflite": {
+    "source": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25.qat.weights.h5",
+    "tflite": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25_int8.tflite",
+    "format": "int8 (QAT)",
+    "bytes": 86208,
+    "params_deployed": 37354,
+    "output": "logits",
+    "io": {
+      "input_shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "input_dtype": "int8",
+      "input_scale": 1.0,
+      "input_zero_point": -128,
+      "output_shape": [
+        1,
+        2
+      ],
+      "output_dtype": "int8",
+      "output_scale": 0.06605886667966843,
+      "output_zero_point": -5
+    },
+    "ops": [
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "DEQUANTIZE",
+      "FULLY_CONNECTED",
+      "MAX_POOL_2D",
+      "MUL",
+      "PAD",
+      "QUANTIZE",
+      "RESHAPE"
+    ],
+    "float_tensors": 0,
+    "convert_time_s": 30.6,
+    "calib_check": {
+      "images": 1500,
+      "decision_agreement": 0.996,
+      "max_abs_p_person_diff": 0.084858,
+      "mean_abs_p_person_diff": 0.006641
+    }
+  },
+  "base_float_val_check": {
+    "run": "edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_96_seed25",
+    "val_accuracy": 0.83112
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "8db68df Update notebook for quantization-aware training (QAT): adjust determinism settings and cell IDs"
+  },
+  "session_time_s": 1039
+}

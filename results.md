@@ -1192,6 +1192,34 @@ p = 2·10⁻²⁶); decision agreement 93.7 %. Against the distilled CNN assista
   so next step of the plan: Hinton KD from it (12b recipe), then FitNets.
 * Training was fast: 23 epochs, 26 min in total (the 160×160 teacher: 25 epochs, 66 min).
 
+### Compression step 1: quantization-aware training (QAT, INT8) of 12b with the KD loss (notebook 24, 2026-12-14)
+
+The trained 12b float model fine-tuned with simulated INT8 quantization (tensorflow-model-optimization 0.8.1, default
+8-bit scheme: per-channel int8 weights, int8 activations with moving-average ranges, BN folded; the input
+`Rescaling(1/255)` gets an output-only quantize config, `src/quant.py`) and the 12b loss (Hinton KD, T = 4,
+α = 0.9, the same 32 teacher views, early stopping and LR plateau on the val KD loss). Adam 1e-4, LR halved after 4
+epochs without improvement, patience 10, batch 128, seed 25. Op determinism off (no deterministic GPU kernel for the
+fake-quantization gradient). The INT8 `.tflite` is converted in the notebook from the learned ranges (no
+calibration set). Run `edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_qat_96_seed25`. git `8db68df`. Session 17 min.
+
+| Run | Epochs run | Best epoch | Val KD loss (best) | Val CE (best) | Val acc (best) | s / epoch | Train time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 12b (float, from scratch) | 148 | 128 | 0.9934 | 0.4275 | 0.8311 | 26.0 | 64.2 min |
+| QAT of 12b (24) | 16 | 6 | 1.0037 | 0.4270 | 0.8316 | 43.9 | 11.7 min |
+
+The val KD loss is 1.007 after the first QAT epoch (12b float: 0.993) and stays at 1.003–1.021 for 16 epochs; val
+accuracy 0.829–0.832 throughout. LR reductions after epochs 5, 10, 14.
+
+QAT Keras model (fake quantization computed in float32), test: accuracy 0.8280, precision 0.8224, recall 0.8103,
+F1 0.8163, specificity 0.8439, ROC AUC 0.9058 (TP/FP/TN/FN 3079 / 665 / 3594 / 721); val 0.8311. Against the 12b
+float model: 80 / 92 images (−0.15 pp, p = 0.40), decision agreement 97.9 %; against the 12b PTQ INT8 model
+158 / 146 (+0.15 pp, p = 0.53). ECE 0.070.
+
+INT8 `.tflite`: 86,208 B (PTQ 82,120 B), int8 input (scale 1, zero point −128) and output (scale 0.066), no float
+tensor, ops `CONV_2D, DEPTHWISE_CONV_2D, FULLY_CONNECTED, MAX_POOL_2D, MUL, PAD, RESHAPE`; QAT Keras vs INT8 on the
+1,500 calibration images: 99.6 % equal decisions. **INT8 accuracy on the PC and on the ESP32-S3: pending**
+(`eval_tflite.py`, `mcu_run.py`).
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
