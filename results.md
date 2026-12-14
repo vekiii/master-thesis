@@ -1217,8 +1217,39 @@ float model: 80 / 92 images (−0.15 pp, p = 0.40), decision agreement 97.9 %; a
 
 INT8 `.tflite`: 86,208 B (PTQ 82,120 B), int8 input (scale 1, zero point −128) and output (scale 0.066), no float
 tensor, ops `CONV_2D, DEPTHWISE_CONV_2D, FULLY_CONNECTED, MAX_POOL_2D, MUL, PAD, RESHAPE`; QAT Keras vs INT8 on the
-1,500 calibration images: 99.6 % equal decisions. **INT8 accuracy on the PC and on the ESP32-S3: pending**
-(`eval_tflite.py`, `mcu_run.py`).
+1,500 calibration images: 99.6 % equal decisions.
+
+| Test (8,059 images) | Accuracy | Recall | Specificity | ROC AUC | Flips vs 12b float | Logit gap vs 12b float: corr. / mean abs. diff. | Ties (q0 = q1) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 12b float (Keras) | 0.8295 | 0.8095 | 0.8483 | 0.9058 | – | – | – |
+| 12b PTQ INT8 (PC) | 0.8265 | 0.8102 | 0.8415 | 0.9044 | 240 | 0.995 / 0.40 | 42 |
+| 12b QAT, Keras (fake quantization) | 0.8280 | 0.8103 | 0.8439 | 0.9058 | 171 | – | – |
+| **12b QAT INT8 (PC)** | **0.8252** | 0.8082 | 0.8403 | 0.9056 | 181 | 0.997 / 0.31 | 44 |
+
+QAT INT8, TP/FP/TN/FN 3071 / 680 / 3579 / 729, precision 0.8187, F1 0.8134; with ties counted as "no person"
+0.8272 (PTQ 0.8290). McNemar (exact): against 12b float 73 / 108 (−0.43 pp, p = 0.011); against 12b PTQ INT8
+154 / 165 (−0.14 pp, p = 0.58); against its own QAT Keras model 20 / 43 (−0.29 pp, p = 0.005). PC interpreter
+(reference kernels): 2.18 ms per invoke (PTQ: 2.18 ms).
+
+**Analysis.**
+
+* **QAT does not improve on PTQ for this model.** The INT8 model after QAT is at 82.52 %, PTQ at 82.65 %
+  (−0.14 pp, p = 0.58): equal within noise, both below the float model (QAT −0.43 pp, p = 0.011; PTQ −0.30 pp).
+  There was little to recover: PTQ already keeps the decisions on 97 % of the images, so the room for QAT was at
+  most 0.05–0.3 pp, of the same size as the tie-rule effect.
+* **The QAT model is numerically closer to the float model, but that does not turn into accuracy.** Its INT8 logit
+  gap correlates at 0.997 with the float one (PTQ 0.995), mean deviation 0.31 vs 0.40, and it changes 181 decisions
+  instead of 240 – but in both directions, with the same net loss.
+* **The Keras simulation and the real INT8 model differ a little.** The QAT Keras model (fake quantization in
+  float32) is 0.29 pp better than its own INT8 file (43 / 20 changed decisions, p = 0.005); the conversion
+  (folding, real integer rounding of the requantization, the int8 output step) is not bit-exact to the simulation.
+  The deployed INT8 number is the one that counts.
+* **Conclusion for the thesis.** For a small ReLU6 + BatchNorm CNN with per-channel int8 weights, PTQ with a
+  balanced 1,500-image calibration set is already essentially lossless, and QAT (17 min of fine-tuning with the KD
+  loss) brings nothing measurable. QAT remains the tool for the combined compression steps (pruning + QAT,
+  clustering + QAT), where the quantization error adds to the compression error.
+* ESP32-S3: same graph as PTQ plus one RESHAPE, so the same latency and arena are expected; can be measured with
+  the other compressed models.
 
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 

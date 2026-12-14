@@ -73,6 +73,9 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
             global max pool); 'gap' = modification: GlobalAveragePooling2D -> Dropout; 'gmp' = GlobalMaxPooling2D ->
             Dropout (same as 'maxpool' when the last map is 3x3, but independent of its size). No weights in any of
             them; the Dense layer has channels[-1] x 2 + 2 parameters.
+            'conv_gmp' = modification (notebook 26): Dropout -> Conv2D(2, 1x1, with bias) -> GlobalMaxPooling2D: a
+            score for both classes at every position of the last map, then the maximum over the positions ("is there
+            a person anywhere"). Same parameters as the Dense head (channels[-1] x 2 + 2), only output='logits'.
     stem_filters: number of stem filters (original 3). More filters widen the stem output and the input of block 1
             (its depthwise conv and the input side of its 1x1 conv); all later layers are unchanged.
     stem_pad: modification: ZeroPadding2D(1) before the stem (valid conv), as in the blocks. 96x96 then gives a 48x48
@@ -93,7 +96,7 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         raise ValueError((channels, strides))
     if output not in ('sigmoid', 'logits'):
         raise ValueError(output)
-    if head not in ('maxpool', 'gap', 'gmp'):
+    if head not in ('maxpool', 'gap', 'gmp', 'conv_gmp'):
         raise ValueError(head)
     if init not in ('glorot', 'he'):
         raise ValueError(init)
@@ -123,6 +126,13 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         x = L.Conv2D(c, 1, padding='same', use_bias=False, kernel_initializer=kinit(), name=f'b{i}_pw')(x)
         x = bn(x, f'b{i}_pw_bn')
         x = L.ReLU(6.0, name=f'b{i}_pw_relu6')(x)
+    if head == 'conv_gmp':
+        if output != 'logits':
+            raise ValueError("head='conv_gmp' needs output='logits'")
+        x = L.Dropout(dropout, name='dropout')(x)
+        x = L.Conv2D(2, 1, use_bias=True, kernel_initializer=kinit(), name='logits_conv')(x)   # per-position scores
+        out = L.GlobalMaxPooling2D(dtype='float32', name='logits')(x)
+        return keras.Model(inp, out, name=name or f'edgedcnet9_{output}_{input_size}')
     if head == 'maxpool':
         x = L.MaxPool2D(3, name='maxpool')(x)
         x = L.Dropout(dropout, name='dropout')(x)
