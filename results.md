@@ -1251,6 +1251,62 @@ QAT INT8, TP/FP/TN/FN 3071 / 680 / 3579 / 729, precision 0.8187, F1 0.8134; with
 * ESP32-S3: same graph as PTQ plus one RESHAPE, so the same latency and arena are expected; can be measured with
   the other compressed models.
 
+### Student: EdgeDCNet9 (09) with block 2 at stride 1 – higher resolution in the early layers, CE, 96×96 (notebook 27, 2026-12-14)
+
+The user's idea (2026-12-12): do not downsample so early. One change against 09: block 2 has stride 1 instead of 2,
+so blocks 1–3 work on 48×48 and every later stage on twice the resolution of 09 (maps 48, 48, 48, 24, 24, 12, 12, 6,
+6); the last map is 6×6, so the head is GlobalMaxPooling2D (the same global max as 09's MaxPool2D(3×3) on 3×3, as in
+notebook 10). Channels and parameters unchanged (**37,354 deployed**), ~5.28 M MACs (09: 1.93 M, 2.7×), largest
+activation 50×50×16 (arena estimate ~145 KB, internal SRAM). CE from scratch, everything else as 09. Run
+`edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_96_seed25`; interrupted after epoch 92 (Colab credits) and resumed from the
+checkpoint on a second account. git `00020b0`.
+
+| Run | Epochs run | Best epoch | Val loss (best) | Val acc (best) | Max val acc | Train acc (best epoch) | s / epoch | Train time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 09 | 101 | 81 | 0.3928 | 0.8206 | 0.8211 | 0.8319 | 26.7 | 44.9 min |
+| 10 (block 8 stride 1) | 99 | 79 | 0.3844 | 0.8263 | – | – | 29.9 | – |
+| `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_96_seed25` (27) | 114 | 94 | **0.3511** | **0.8404** | 0.8407 | **0.8582** | 52.8 | 100.3 min |
+
+LR reductions after epochs 32, 52, 62, 74, 83, 91, 102 (best epoch at LR 1.56e-5). Val accuracy ≥ 0.82 at epoch 33.
+Train − val gap 1.0 pp at LR 1e-3 and 5e-4, 1.5–1.85 pp afterwards (09: 1.1 pp at its best epoch).
+
+Test (8,059 images), Keras float32: **accuracy 0.8378**, precision 0.8597, recall 0.7840, F1 0.8201, specificity
+**0.8859**, ROC AUC 0.9169; confusion TP/FP/TN/FN 2979 / 486 / 3773 / 821. Val: accuracy 0.8404, F1 0.8273, ROC AUC
+0.9215. Calibration (test): mean confidence 0.856, ECE 0.019, NLL 0.358 (09: 0.016 / 0.404). Decision agreement with
+the teacher 86.0 %.
+
+McNemar (exact, test): against 09, 27 alone is right on 630 images, 09 alone on 462 (**+2.08 pp, p = 4·10⁻⁷**);
+against 10 644 / 488 (+1.94 pp, p = 4·10⁻⁶); against 12b (09 + KD) 584 / 517 (**+0.83 pp, p = 0.047**); against the
+CNN assistant (16, 304 K parameters) 430 / 580 (−1.86 pp).
+
+| Test accuracy by group | 09 | 10 | 12b (KD) | **27** | Assistant (16) | Teacher |
+|---|---:|---:|---:|---:|---:|---:|
+| No person, clean (3,758) | 0.877 | 0.869 | 0.860 | **0.899** | 0.887 | 0.974 |
+| No person, tiny person < 0.5 % (501) | 0.776 | 0.747 | 0.760 | 0.786 | 0.798 | 0.868 |
+| Person < 2 % (584) | 0.536 | 0.563 | 0.565 | 0.524 | 0.610 | 0.656 |
+| Person 2–10 % (1,465) | 0.782 | 0.787 | 0.818 | 0.790 | 0.837 | 0.911 |
+| Person > 10 % (1,751) | 0.824 | 0.841 | 0.882 | 0.865 | 0.907 | 0.978 |
+
+**Analysis.**
+
+* **The largest single gain of any EdgeDCNet change: +2.08 pp over 09 (83.78 %), without a single extra
+  parameter**, and +0.83 pp over the distilled 12b (p = 0.047) without distillation. It is the first student whose
+  training accuracy passes the ~84 % ceiling (0.858 at the best epoch; 09 0.832, every KD run 0.84): the network
+  fits the data better with the same weights because it computes them over 4× more positions in blocks 3–9.
+* **It reduces exactly the errors the user targeted, and not the ones I expected.** Clean no-person images:
+  0.899 (09 0.877, 12b 0.860; false alarms 486 vs 571 for 09) – the first EdgeDCNet above the CNN assistant on this
+  group; specificity 0.886. Large persons +4.2 pp. Tiny persons (< 2 %) do not improve (0.524). My prediction (based
+  on MobileNetV2 at 96×96 having the same stride-2 first layer) was that early resolution would help small persons
+  and not the false alarms; the data show the opposite. Notebook 10 (higher resolution only in the last two blocks)
+  gave nothing, so what matters is the resolution of the middle blocks (24×24 / 12×12 instead of 12×12 / 6×6), where
+  the student forms the part / object features; more positions there give the 1×1 convolutions more evidence per
+  feature, which seems to help most to reject person-like scenes.
+* **Cost: computation, not memory for the weights.** 2.7× MACs (5.28 M), so on the ESP32-S3 roughly 50–65 ms instead
+  of 23 ms (estimate, to be measured); arena estimate ~145 KB, still internal SRAM; the same 37,354 parameters.
+  Training took 53 s per epoch (2×).
+* **Calibrated** (ECE 0.019), mild overfit (train − val 1.8 pp). Next natural steps: KD on this architecture (12b
+  recipe), and its combination with the extra depth of notebook 25.
+
 ### ★ Thesis highlight: where the student fails and the teacher does not – the room left for distillation (2026-12-12)
 
 > **Finding.** Most of the student's errors are *not* the teacher's errors. Of the 1,374 test errors of the best
@@ -1276,6 +1332,7 @@ Test split (8,059 images); teacher = float32 MobileNetV2 @160 (0.9339, 533 error
 | 14 (KD T 4 α 0.5, val KD) | 1,403 | 362 | 1,041 | 74.2 % | 171 | 85.0 % |
 | 20 (TAKD from asistent cnn + KD, T 4 α 0.9, val KD) | 1,388 | 360 | 1,028 | 74.1 % | 173 | 85.1 % |
 | 22 (KD T 4 α 0.9 + attention transfer β 50, val KD) | 1,382 | 342 | 1,040 | 75.3 % | 191 | 84.7 % |
+| 27 (no KD, block 2 stride 1, same 37 K params) | 1,307 | 355 | 952 | 72.8 % | 178 | 86.0 % |
 | asistent cnn (no KD, 304 K params) | 1,157 | 348 | 809 | 69.9 % | 185 | 87.7 % |
 | asistent ds (no KD, 294 K params) | 1,233 | 338 | 895 | 72.6 % | 195 | 86.5 % |
 | **asistent cnn + KD T 4 α 0.9 (18, 304 K params)** | **974** | 363 | **611** | **62.7 %** | 170 | **90.3 %** |
@@ -1435,13 +1492,14 @@ in the training notebook (not a deployable file).
 | asistent cnn + Hinton KD T=4 α=0.9 (val KD loss) @96 | Keras float32 | Colab T4 | **0.8791** | 0.8929 | 0.8450 | 0.8683 | 0.9096 | 0.9437 | 3211 / 385 / 3874 / 589 |
 | EdgeDCNet9 (09) + TAKD from asistent cnn + KD, T=4 α=0.9 (val KD loss) @96 | Keras float32 | Colab T4 | 0.8278 | 0.8293 | 0.7992 | 0.8140 | 0.8533 | 0.9051 | 3037 / 625 / 3634 / 763 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 + attention transfer β=50 (val KD loss) @96 | Keras float32 | Colab T4 | 0.8285 | 0.8293 | 0.8013 | 0.8150 | 0.8528 | 0.9058 | 3045 / 627 / 3632 / 755 |
+| EdgeDCNet9 (09) with block 2 at stride 1 (CE) @96 | Keras float32 | Colab T4 | **0.8378** | 0.8597 | 0.7840 | 0.8201 | 0.8859 | 0.9169 | 2979 / 486 / 3773 / 821 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
@@ -1728,6 +1786,7 @@ values came from a tool summary of the HTML page, not from a verbatim read: **ve
 | 09 (BN, stem 8, channels 8…128) | 96×96 | 0.8170 | 0.8147 | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
 | 12b (09 + Hinton KD, T 4, α 0.9) | 96×96 | **0.8295** | **0.8264** | 37,354 | 1.93 M | 85.1 KB | 23.4 ms |
 | 20 (09 + TAKD via asistent cnn + KD) | 96×96 | 0.8278 | – | 37,354 | 1.93 M | – | – |
+| 27 (09, block 2 stride 1, CE) | 96×96 | 0.8378 | – | 37,354 | 5.28 M | ~145 KB (est.) | – |
 | asistent cnn (16, teacher assistant) | 96×96 | 0.8564 | – | 304,594 | ~41 M | – | – |
 | asistent ds (17, teacher assistant) | 96×96 | 0.8470 | – | 293,890 | ~21 M | – | – |
 | asistent cnn + KD (18, distilled teacher assistant) | 96×96 | 0.8791 | – | 304,594 | ~41 M | – | – |
