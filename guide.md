@@ -77,6 +77,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 27 `27_train_edgedcnet9_b2s1` | T4 GPU, ~1.5–2 h (estimate) | push | 09 with block 2 at stride 1, GMP head, CE (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_96_seed25`) |
 | 28 `28_train_edgedcnet9_b2s1_kd_hinton` | T4 GPU, ~2–2.5 h (estimate, 27 took 53 s / epoch) | 11, 12b, push | KD on the 27 architecture (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed25`) |
 | 29 `29_train_edgedcnet9_b2s1_kd_hinton_es40` | T4 GPU, ~20–60 min (continues 28 from epoch 148) | 28 finished (its checkpoint on Drive), push | 28 with patience 40 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_es40_96_seed25`) |
+| 30 `30_train_edgedcnet9_b2s1_kd_hinton_seed26` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 26 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed26`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
