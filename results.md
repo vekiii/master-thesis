@@ -1363,8 +1363,50 @@ on images the teacher gets wrong 58 / 64 (net +6; 09 → 12b: +16).
   threshold −4.4 pp: the teacher's "person" votes for persons under 0.5 % of the image, as in 12b). Clean no-person
   images stay at 0.889, above 12b (0.860) and 09 (0.877).
 * **Possibly not converged.** The LR was reduced for the first time only after epoch 106 and the run stopped while
-  val accuracy was at its maximum; a longer schedule (step 3 of the earlier KD plan) could still add a little.
+  val accuracy was at its maximum; a longer schedule (step 3 of the earlier KD plan) could still add a little. *Checked in
+  notebook 29 (patience 40, 48 more epochs): no change (test 0.8559, p = 0.89) – 28 had converged.*
 * Cost on the device as 27 (5.28 M MACs, estimated ~145 KB arena, latency to be measured); one seed.
+
+### Student: notebook 28 trained longer – early-stopping patience 40 instead of 20 (notebook 29, 2026-12-15)
+
+The only change against 28: early-stopping patience 20 → 40. Because the patience only decides when to stop, a
+deterministic run from scratch with patience 40 is identical to 28 up to epoch 148, so the notebook continued the final
+checkpoint of 28 (end of epoch 148, LR 6.25e-5, early-stopping counter 20) from epoch 149, with the shuffle order of the
+training images replayed (`training.run_phase(..., replay_data_order=True)`); only the dropout masks after the resume are
+different draws. Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_es40_96_seed25`. git `36adec6`. Session 46 min
+(48 extra epochs).
+
+| Run | Epochs run | Best epoch | Val KD loss (best) | Val acc (best) | Val CE (best) | Train acc (best epoch) | LR at best |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 28 | 148 | 128 | 0.7219 | 0.8630 | 0.3385 | 0.8722 | 2.5e-4 |
+| `..._b2s1_kd_T4_a09_vkd_es40_96_seed25` (29) | 196 | 156 | 0.7190 | 0.8633 | 0.3441 | 0.8755 | 3.1e-5 |
+
+Three more LR halvings (after epochs 152, 164, 172; floor 1e-5 reached). From epoch 149 on the curves are flat: val
+accuracy 0.862–0.864, val KD loss 0.719–0.729, train accuracy 0.874–0.877.
+
+Test (8,059 images), Keras float32: **accuracy 0.8559**, precision 0.8544, recall 0.8371, F1 0.8457, specificity
+0.8727, ROC AUC 0.9321; confusion TP/FP/TN/FN 3181 / 542 / 3717 / 619. Val: accuracy 0.8633, F1 0.8550, ROC AUC 0.9376.
+ECE 0.057 (28: 0.053). McNemar (exact, test): against 28 106 / 103 (−0.04 pp, p = 0.89; same decision on 97.4 % of the
+images); against 27 +1.81 pp (p = 4·10⁻⁶); against 09 +3.90 pp.
+
+| Test accuracy by group | 27 | 28 | **29** |
+|---|---:|---:|---:|
+| No person, clean (3,758) | 0.899 | 0.889 | 0.890 |
+| No person, tiny person < 0.5 % (501) | 0.786 | 0.743 | 0.741 |
+| Person < 2 % (584) | 0.524 | 0.596 | 0.582 |
+| Person 2–10 % (1,465) | 0.790 | 0.848 | 0.848 |
+| Person > 10 % (1,751) | 0.865 | 0.913 | 0.913 |
+
+**Analysis.**
+
+* **Notebook 28 had already converged; the longer training adds nothing.** 48 more epochs and three more LR halvings move
+  the best val KD loss by 0.003 and the val accuracy by 0.03 pp; on the test the two models differ on 209 images, almost
+  exactly balanced (106 / 103, −0.04 pp, p = 0.89). No group changes by more than 1.4 pp (tiny persons, ~8 images).
+* **What stopped 28 was the end of learning, not an impatient criterion.** The val accuracy of 0.8644 at epoch 147 was a
+  peak of the noise around 0.863, not a rising trend; the "possibly not converged" caveat on 28 is withdrawn.
+* **Consequence.** 28 stays the reference model (it is the one already quantized and measured on the ESP32-S3). Longer
+  plain training at this recipe is exhausted; further gains would need more diverse soft labels (more views per image,
+  Beyer et al. 2022), another seed or a different change, not more epochs.
 
 ### Student: EdgeDCNet13 – 09 with 4 more stride-1 blocks at 12×12, 6×6 and 3×3 (more depth and parameters), CE, 96×96 (notebook 25, 2026-12-15)
 
@@ -1687,6 +1729,7 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) + per-position 1×1 conv head + global max (CE) @96 | Keras float32 | Colab T4 | 0.8183 | 0.8268 | 0.7776 | 0.8015 | 0.8547 | 0.8964 | 2955 / 619 / 3640 / 845 |
 | EdgeDCNet9 (09) with block 2 at stride 1 (CE) @96 | Keras float32 | Colab T4 | 0.8378 | 0.8597 | 0.7840 | 0.8201 | 0.8859 | 0.9169 | 2979 / 486 / 3773 / 821 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD T=4 α=0.9 (val KD loss) @96 | Keras float32 | Colab T4 | **0.8563** | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
+| Same, trained longer (patience 40, notebook 29) @96 | Keras float32 | Colab T4 | 0.8559 | 0.8544 | 0.8371 | 0.8457 | 0.8727 | 0.9321 | 3181 / 542 / 3717 / 619 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
@@ -1696,7 +1739,7 @@ EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
