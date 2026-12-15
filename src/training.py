@@ -129,9 +129,14 @@ class ResumableTraining(keras.callbacks.Callback):
 
 
 def run_phase(name, train_model, target, train_ds, val_ds, ckpt_dir, max_epochs, patience=5, min_delta=1e-4,
-              every=2, verbose=2, reduce_lr=None):
+              every=2, verbose=2, reduce_lr=None, replay_data_order=False):
     """Trains (or resumes) one phase, then loads the best weights into `target`. Returns the phase state.
-    reduce_lr: None (constant LR) or dict(factor=..., patience=..., min_lr=...), see ResumableTraining."""
+    reduce_lr: None (constant LR) or dict(factor=..., patience=..., min_lr=...), see ResumableTraining.
+    replay_data_order: on a resume after epoch k, first create (and drop) k iterators of `train_ds`. A seeded
+    `shuffle(reshuffle_each_iteration=True)` draws a new order for every new iterator and fit() makes one iterator per
+    epoch, so without this a resumed run restarts the order sequence at epoch 1 (statistically the same, but not
+    bit-identical to an uninterrupted run). Only for in-memory datasets (array / index shuffles): on a dataset with
+    .cache() the dropped iterators would only fill and discard partial caches."""
     cb = ResumableTraining(ckpt_dir, target, patience=patience, min_delta=min_delta, every=every,
                            reduce_lr=reduce_lr)
     start = cb.restore(train_model)
@@ -139,6 +144,10 @@ def run_phase(name, train_model, target, train_ds, val_ds, ckpt_dir, max_epochs,
         print(f'{name}: already finished earlier (best epoch {cb.state["best_epoch"]}, '
               f'val_loss {cb.state["best"]:.4f}); loading its best weights.')
     else:
+        if start and replay_data_order:
+            for _ in range(start):
+                iter(train_ds)                  # advances the shuffle seed sequence by one epoch, nothing is trained
+            print(f'{name}: data order replayed for {start} epochs')
         print(f'{name}: ' + (f'resuming after epoch {start}' if start else 'starting') +
               f' (early stopping: patience {patience}, cap {max_epochs} epochs' +
               (f'; LR x{reduce_lr["factor"]} after {reduce_lr["patience"]} epochs without improvement, '
