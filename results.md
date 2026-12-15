@@ -1426,7 +1426,7 @@ ECE 0.057 (28: 0.053). McNemar (exact, test): against 28 421 / 461 (−0.50 pp, 
 of the images, 882 differ); against 27 +1.35 pp (p = 6·10⁻⁴); against 12b +2.18 pp (p = 4·10⁻⁸); against 09 +3.44 pp;
 against the CNN assistant 16 −0.51 pp (p = 0.20). Agreement with the teacher 0.871.
 
-**Two seeds of the recipe (28, 30): test 0.8538 ± 0.0035, val 0.8590 ± 0.0056** (mean ± sample std of 2 runs).
+**Two seeds of the recipe (28, 30): test 0.8538 ± 0.0035, val 0.8590 ± 0.0056** (mean ± sample standard deviation of the 2 runs, s = |a − b| / √2; with n = 2 this is only a rough guide – a 95 % t-interval for the mean would be ±3.1 pp).
 
 | Test accuracy by group | 27 | 28 (seed 25) | **30 (seed 26)** |
 |---|---:|---:|---:|
@@ -1439,7 +1439,7 @@ against the CNN assistant 16 −0.51 pp (p = 0.20). Agreement with the teacher 0
 **Analysis.**
 
 * **The second seed lands 0.5 pp lower, inside the noise, and still above 85 %.** 0.8514 against 0.8563 (p = 0.19); the
-  val accuracy is also lower (−0.8 pp). The recipe's result is therefore **85.4 ± 0.35 %** on the test rather than a
+  val accuracy is also lower (−0.8 pp). The recipe's result is therefore **85.4 % ± 0.35 pp** on the test rather than a
   single 85.6 %; the ≥ 85 % goal holds for both seeds.
 * **The yardstick: one seed moves the test accuracy by about 0.5 pp.** Differences of that size or smaller between
   single-seed runs are not evidence: the T/α group (13, 14), TAKD (20), attention transfer (22), QAT (24), the 6×6
@@ -1691,7 +1691,7 @@ Why it matters for the thesis:
   the PC and on the device, identical decisions on all 8,059 images). 85.6 % at 43 ms on a 240 MHz microcontroller,
   against 82.6 % at 23 ms (12b) and 93.1 % at 661 ms (teacher).
 * Caveats: one seed per run, except 28, which was repeated with seed 26 (notebook 30): 0.8514, so the recipe gives
-  **85.4 ± 0.35 %** (two seeds). The seed-to-seed spread (~0.5 pp) is well below the gains this finding rests on
+  **85.4 % ± 0.35 pp** (two seeds). The seed-to-seed spread (~0.5 pp) is well below the gains this finding rests on
   (+2.08 pp for the architecture, +1.35 to +1.85 pp for KD on top of it).
 
 ### ★ Thesis highlight: the teacher-assistant experiment – the limit is the student's capacity, not the teacher–student gap (2026-12-13)
@@ -1940,6 +1940,9 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | 12b (09 + Hinton KD T = 4) @96 | INT8 | ESP-NN | 0.8264 | 8058 / 8059 | 8031 / 8059 (max 1 LSB) | 23.36 ms | 23.93 ms | 85,148 B | internal SRAM | 82,120 B |
 | **28 (block 2 stride 1 + KD) @96** | INT8 | ESP-NN | **0.8557** | 8059 / 8059 | 8021 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
+| 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
+| 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
+| Teacher MobileNetV2 1.0 @160 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 67,973.5 ms | – | 914,716 B | PSRAM | 2,719,536 B |
 
 **09, INT8, ESP-NN (2026-12-11).**
 
@@ -2006,6 +2009,41 @@ Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_96_seed25/int8_mc
   12b keeps 1.17 pp of the gain over 09 at zero cost on the device.
 
 Files: `results/teacher_mobilenetv2_160_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
+
+**Reference build (TFLM reference kernels, `firmware/build_ref`): 28 in FP32 and INT8, teacher in INT8 (2026-12-15/16).**
+
+The same `.tflite` files as above, run by the portable C++ kernels of TFLM instead of Espressif's ESP-NN (which only
+accelerates int8). `--bench-only`: one image (compared with the PC) plus 1 warm-up and 50 timed `Invoke()`; the
+accuracy of these files is known from the PC (FP32 `.tflite` = Keras; INT8 identical decisions on the ESP-NN build), so
+no full test runs were made (a full teacher test at 68 s per image would take ~6.5 days). 50-image smoke tests of 28
+were run by the user before the benchmarks (not recorded). The single bench image matches the PC (FP32: max |diff|
+2.7·10⁻⁶; INT8: identical outputs).
+
+| | 28 FP32, reference | 28 INT8, reference | 28 INT8, ESP-NN | Teacher INT8, reference | Teacher INT8, ESP-NN |
+|---|---:|---:|---:|---:|---:|
+| Latency (bench) | 813 ms | 2,567 ms | **42.8 ms** | 67,974 ms | 660.6 ms |
+| Arena | 318,456 B (PSRAM) | 87,932 B (internal) | 103,308 B (internal) | 914,716 B (PSRAM) | 942,092 B (PSRAM) |
+| `.tflite` | 169,692 B | 82,936 B | 82,936 B | 2,719,536 B | 2,719,536 B |
+
+* **On the device, quantization pays off only together with the optimized kernels.** For 28: FP32 → INT8 with ESP-NN
+  is **19× faster** (813 → 42.8 ms), but INT8 with the reference kernels is **3.2× slower than FP32** (2,567 ms). The
+  generic TFLM int8 kernels requantize every output with a 64-bit fixed-point multiply, rounding and shifts and add
+  the zero-point offsets in plain loops, while the ESP32-S3 has a single-precision FPU that does float
+  multiply-accumulate cheaply; the same effect was seen on the laptop (x86 reference kernels, INT8 slower than FP32).
+  The whole speed-up comes from ESP-NN (SIMD / PIE instructions): **60× for 28 and 103× for the teacher** over the
+  reference int8 kernels.
+* **Memory: INT8 is what makes 28 fit the internal SRAM.** The FP32 arena (318 KB, 4-byte activations) exceeds the
+  ~260 KB available internally and goes to PSRAM; the INT8 arena is 88–103 KB. ESP-NN needs ~15 KB more scratch than
+  the reference kernels (103,308 vs 87,932 B for 28; for the teacher the reference build is 27 KB smaller). Flash:
+  INT8 2.05× smaller for 28 (weights 4× smaller, the graph and quantization metadata are a larger share of a small
+  model).
+* **Teacher vs student under the same kernels:** 26× (reference) and 15× (ESP-NN) slower than 28. ESP-NN gains more
+  on the teacher (103× vs 60×), whose time is dominated by wide 1×1 convolutions that vectorize well.
+* **For the thesis (28):** FP32 on the reference kernels 813 ms, 318 KB arena in PSRAM, 170 KB model → INT8 PTQ with
+  ESP-NN 42.8 ms, 103 KB arena in internal SRAM, 83 KB model, at −0.06 pp accuracy (0.8563 → 0.8557).
+
+Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed25/{fp32,int8}_mcu_ref_bench.json`,
+`results/teacher_mobilenetv2_160_seed25/int8_mcu_ref_bench.json`.
 
 ## Timing (ms per image)
 
