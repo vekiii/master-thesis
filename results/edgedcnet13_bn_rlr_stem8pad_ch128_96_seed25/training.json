@@ -1,0 +1,152 @@
+{
+  "run": "edgedcnet13_bn_rlr_stem8pad_ch128_96_seed25",
+  "model": {
+    "name": "EdgeDCNet13 (09 + 4 stride-1 blocks) (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-32-64-64-64-64-128-128-128, strides 1-2-1-2-1-1-2-1-1-1-2-1-1, final map 3x3)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      32,
+      64,
+      64,
+      64,
+      64,
+      128,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      2,
+      1,
+      2,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1
+    ],
+    "final_map": 3,
+    "head": "MaxPool2D(3x3) -> Dropout -> Flatten -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 70442,
+    "params_deployed": 66122,
+    "bn_channels": 1440,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet13_bn_rlr_stem8pad_ch128_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE (from logits)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 106,
+    "best_epoch": 86,
+    "best_val_loss": 0.38623,
+    "best_val_acc": 0.82105,
+    "mean_epoch_time_s": 30.2,
+    "total_train_time_min": 53.4,
+    "lr_at_best_epoch": 0.0005000000237487257,
+    "final_lr": 0.0001250000059371814,
+    "lr_reductions": [
+      {
+        "after_epoch": 69,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 94,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 102,
+        "lr": 0.0001250000059371814
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.82105,
+      "precision": 0.86241,
+      "recall": 0.74561,
+      "f1": 0.79977,
+      "specificity": 0.8905,
+      "balanced_accuracy": 0.81805,
+      "confusion": {
+        "tp": 4118,
+        "fp": 657,
+        "tn": 5343,
+        "fn": 1405
+      },
+      "roc_auc": 0.90509
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.81214,
+      "precision": 0.84997,
+      "recall": 0.73053,
+      "f1": 0.78573,
+      "specificity": 0.88495,
+      "balanced_accuracy": 0.80774,
+      "confusion": {
+        "tp": 2776,
+        "fp": 490,
+        "tn": 3769,
+        "fn": 1024
+      },
+      "roc_auc": 0.89293
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "40438d7 inference results"
+  },
+  "session_time_s": 3608
+}
