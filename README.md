@@ -89,8 +89,8 @@ MyDrive/master_rad/
 | 28 | [28_train_edgedcnet9_b2s1_kd_hinton.ipynb](notebooks/28_train_edgedcnet9_b2s1_kd_hinton.ipynb) | T4 GPU | Hinton KD (12b recipe: T 4, α 0.9, val KD loss) on the architecture of 27 (block 2 at stride 1), from scratch |
 | 29 | [29_train_edgedcnet9_b2s1_kd_hinton_es40.ipynb](notebooks/29_train_edgedcnet9_b2s1_kd_hinton_es40.ipynb) | T4 GPU | Longer KD training of 28: continues its final checkpoint (epoch 148) with early-stopping patience 40 instead of 20 |
 | 30 | [30_train_edgedcnet9_b2s1_kd_hinton_seed26.ipynb](notebooks/30_train_edgedcnet9_b2s1_kd_hinton_seed26.ipynb) | T4 GPU | Notebook 28 with a second training seed (26): run-to-run spread of the best recipe |
-| 31 | [31_train_edgedcnet9_b2s1_seed26.ipynb](notebooks/31_train_edgedcnet9_b2s1_seed26.ipynb) | T4 GPU | Notebook 27 (CE) with a second training seed (26): two seeds on both sides of the KD gain |
-| 32 | [32_train_edgedcnet9_b2s1_kd_hinton_seed27.ipynb](notebooks/32_train_edgedcnet9_b2s1_kd_hinton_seed27.ipynb) | T4 GPU | Notebook 28 with a third training seed (27) |
+| 31 | [31_train_edgedcnet9_b2s1_kd_hinton_seed27.ipynb](notebooks/31_train_edgedcnet9_b2s1_kd_hinton_seed27.ipynb) | T4 GPU | Notebook 28 with a third training seed (27) |
+| 32 | [32_train_edgedcnet9_b2s1_kd_hinton_seed28.ipynb](notebooks/32_train_edgedcnet9_b2s1_kd_hinton_seed28.ipynb) | T4 GPU | Notebook 28 with a fourth training seed (28) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on

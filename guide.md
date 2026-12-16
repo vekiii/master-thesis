@@ -78,8 +78,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 28 `28_train_edgedcnet9_b2s1_kd_hinton` | T4 GPU, ~2–2.5 h (estimate, 27 took 53 s / epoch) | 11, 12b, push | KD on the 27 architecture (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed25`) |
 | 29 `29_train_edgedcnet9_b2s1_kd_hinton_es40` | T4 GPU, ~20–60 min (continues 28 from epoch 148) | 28 finished (its checkpoint on Drive), push | 28 with patience 40 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_es40_96_seed25`) |
 | 30 `30_train_edgedcnet9_b2s1_kd_hinton_seed26` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 26 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed26`) |
-| 31 `31_train_edgedcnet9_b2s1_seed26` | T4 GPU, ~1.5–2 h (as 27) | push | 27 (CE) with seed 26 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_96_seed26`) |
-| 32 `32_train_edgedcnet9_b2s1_kd_hinton_seed27` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 27 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed27`) |
+| 31 `31_train_edgedcnet9_b2s1_kd_hinton_seed27` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 27 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed27`) |
+| 32 `32_train_edgedcnet9_b2s1_kd_hinton_seed28` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 28 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed28`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
