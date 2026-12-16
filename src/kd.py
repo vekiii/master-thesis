@@ -198,7 +198,11 @@ def attention_map(f, size=None):
     size x size with area interpolation if size is given and differs, flattened and L2-normalized -> (B, size^2)."""
     a = tf.reduce_mean(tf.square(tf.cast(f, tf.float32)), axis=-1, keepdims=True)
     if size is not None and a.shape[1] != size:
-        a = tf.image.resize(a, (size, size), method='area')
+        if a.shape[1] % size == 0:      # integer factor (student maps, notebook 33 on): average pooling = area resize,
+            k = a.shape[1] // size      # and it has a gradient (ResizeArea has none)
+            a = tf.nn.avg_pool2d(a, k, k, 'VALID')
+        else:                           # teacher maps (notebook 21), e.g. 20x20 -> 12x12
+            a = tf.image.resize(a, (size, size), method='area')
     a = tf.reshape(a, (tf.shape(a)[0], -1))
     return tf.math.l2_normalize(a, axis=1)
 
@@ -419,7 +423,10 @@ def _trainer_class():
         val_loss (= test_step 'loss') drives early stopping and the LR reduction.
         Attention transfer (at_maps given, notebook 22 on): the student's attention maps of at_layers are compared
         with the stored teacher maps of the same view (train) or of the clean val image (val); the loss (train and
-        val) gets + at_beta / 2 * at_loss, logged as 'at' (unweighted at_loss).
+        val) gets + at_beta / 2 * at_loss, logged as 'at' (unweighted at_loss). A student map larger than its
+        at_sizes entry (an integer multiple, e.g. 24x24 for 12x12 in the stride-1 student of notebook 27/28) is
+        area-pooled to that size, the same resize the stored teacher maps got.
+        alpha = 0 (notebooks 34, 35, 38): CE with the true labels on the stored views, no teacher logits in the loss.
         """
 
         def __init__(self, student, view_params, view_logits, temperature, alpha, seed, val_logits=None,
@@ -451,8 +458,10 @@ def _trainer_class():
                 self.feat_model = keras.Model(student.inputs,
                                               [student.output] + [student.get_layer(n).output for n in at_layers])
                 for n, sz in zip(at_layers, self.at_sizes):
-                    if student.get_layer(n).output.shape[1] != sz:
-                        raise ValueError(f'{n}: map {student.get_layer(n).output.shape}, expected {sz}x{sz}')
+                    h = int(student.get_layer(n).output.shape[1])
+                    if h < sz or h % sz:          # a larger student map is area-pooled to sz (notebook 33 on)
+                        raise ValueError(f'{n}: map {student.get_layer(n).output.shape}, expected {sz}x{sz} '
+                                         f'or an integer multiple')
                 if int(at_maps.shape[-1]) != sum(v * v for v in self.at_sizes):
                     raise ValueError(f'teacher maps have {at_maps.shape[-1]} values, sizes {self.at_sizes}')
                 self.at_tracker = keras.metrics.Mean(name='at')
@@ -467,7 +476,7 @@ def _trainer_class():
             if not self.use_at:
                 return self.student(x, training=training), None
             outs = self.feat_model(x, training=training)
-            return outs[0], tf.concat([attention_map(f) for f in outs[1:]], axis=1)
+            return outs[0], tf.concat([attention_map(f, sz) for f, sz in zip(outs[1:], self.at_sizes)], axis=1)
 
         def call(self, x, training=False):
             return self.student(x, training=training)
@@ -532,3 +541,108 @@ def make_trainer(student, view_params, view_logits, temperature, alpha, seed, va
     the loss gets + at_beta / 2 * at_loss(student maps, teacher maps)."""
     return _trainer_class()(student, view_params, view_logits, temperature, alpha, seed, val_logits=val_logits,
                             name=name, **at_kwargs)
+
+
+# ---- FitNets (Romero et al. 2015), notebooks 36-38 -------------------------------------------------------------------
+
+# Stage 1 (hint training): the student up to its guided layer + a convolutional regressor learn to reproduce the hint
+# layer of a teacher that sees the same 96x96 view (MobileNetV2 1.0 at 96x96, notebook 23: same map sizes as the
+# student, run in flight). Pair: the ends of the 12x12 stages of both networks.
+# Stage 2: the whole student is trained from the stage-1 weights with the usual loss (Hinton KD or CE); the regressor
+# is dropped (not part of the deployed model).
+HINT_STUDENT_LAYER = 'b7_pw_relu6'      # 12x12x64 in the stride-1 student (notebook 27/28), block 7 of 9
+HINT_TEACHER_LAYER = 'block_5_add'      # 12x12x32 in MobileNetV2 1.0 at 96x96, end of its 12x12 stage
+
+
+def teacher_feature_model(teacher, layer):
+    """Frozen keras.Model: raw float32 images [0, 255] -> the output of `layer` inside the teacher's nested backbone
+    (the teacher's own preprocessing layers before the backbone are applied)."""
+    import tf_keras as keras
+    backbone = next(l for l in teacher.layers if isinstance(l, keras.Model))
+    i = teacher.layers.index(backbone)
+    x = teacher.input
+    for l in teacher.layers[1:i]:
+        x = l(x)
+    feat = keras.Model(backbone.input, backbone.get_layer(layer).output, name='teacher_backbone_to_' + layer)
+    model = keras.Model(teacher.input, feat(x), name='teacher_hint')
+    model.trainable = False
+    return model
+
+
+def feature_mean_square(feature_model, x, batch_size=256):
+    """mean(f^2) of feature_model over the images x (uint8 or float [0, 255]): the scale of the hint loss."""
+    total, count = 0.0, 0
+    for b in range(0, len(x), batch_size):
+        f = tf.cast(feature_model(tf.cast(x[b:b + batch_size], tf.float32), training=False), tf.float32)
+        total += float(tf.reduce_sum(tf.square(f)))
+        count += int(tf.size(f))
+    return total / count
+
+
+def _hint_trainer_class():
+    import tf_keras as keras
+
+    class HintTrainer(keras.Model):
+        """FitNets stage 1. For every image one of its K stored views is drawn (seeded generator, in the checkpoint,
+        the same views as the KD trainings); the view goes through the student up to student_layer, a 3x3 conv
+        regressor (linear, with bias) maps it to the teacher's channels, and
+        loss = mean((regressor(student features) - teacher features)^2) / scale
+        (scale = mean square of the teacher features on clean val images, so the loss is a relative error and starts
+        near 1). Only the guided part of the student and the regressor are trained; the teacher is frozen.
+        test_step: the same loss on the clean val images (val batches: image, label, row)."""
+
+        def __init__(self, student, teacher_features, view_params, seed, student_layer=HINT_STUDENT_LAYER,
+                     scale=1.0, kernel=3, **kwargs):
+            super().__init__(**kwargs)
+            self.student = student
+            self.guided = keras.Model(student.inputs, student.get_layer(student_layer).output, name='guided')
+            self.teacher_features = teacher_features
+            s_shape, t_shape = self.guided.output.shape, teacher_features.output.shape
+            if tuple(s_shape[1:3]) != tuple(t_shape[1:3]):
+                raise ValueError(f'guided layer {s_shape} and hint layer {t_shape} differ in size')
+            self.regressor = keras.layers.Conv2D(int(t_shape[-1]), kernel, padding='same', name='hint_regressor')
+            self.regressor.build(s_shape)
+            self.view_params = tf.constant(view_params, tf.float32)
+            self.k = int(view_params.shape[1])
+            self.view_rng = tf.random.Generator.from_seed(int(seed))
+            self.scale = float(scale)
+            self.loss_tracker = keras.metrics.Mean(name='loss')
+
+        @property
+        def metrics(self):
+            return [self.loss_tracker]
+
+        def call(self, x, training=False):
+            return self.regressor(self.guided(x, training=training))
+
+        def _loss(self, x, training):
+            t = tf.stop_gradient(tf.cast(self.teacher_features(x, training=False), tf.float32))
+            r = self.regressor(self.guided(x, training=training))
+            return tf.reduce_mean(tf.square(tf.cast(r, tf.float32) - t)) / self.scale
+
+        def train_step(self, data):
+            x, y, rows = data
+            k = self.view_rng.uniform(tf.shape(rows), 0, self.k, dtype=tf.int32)
+            p = tf.gather_nd(self.view_params, tf.stack([rows, k], axis=1))
+            x = augment.VWWAugment.apply(x, augment.params_from_array(p))
+            variables = self.guided.trainable_variables + self.regressor.trainable_variables
+            with tf.GradientTape() as tape:
+                loss = self._loss(x, training=True)
+            self.optimizer.apply_gradients(zip(tape.gradient(loss, variables), variables))
+            self.loss_tracker.update_state(loss, sample_weight=tf.cast(tf.shape(y)[0], tf.float32))
+            return {'loss': self.loss_tracker.result()}
+
+        def test_step(self, data):
+            x, y = data[0], data[1]
+            self.loss_tracker.update_state(self._loss(x, training=False),
+                                           sample_weight=tf.cast(tf.shape(y)[0], tf.float32))
+            return {'loss': self.loss_tracker.result()}
+
+    return HintTrainer
+
+
+def make_hint_trainer(student, teacher_features, view_params, seed, student_layer=HINT_STUDENT_LAYER, scale=1.0,
+                      kernel=3, name='hint_trainer'):
+    """HintTrainer (FitNets stage 1, see _hint_trainer_class) around `student`; compile it with an optimizer only."""
+    return _hint_trainer_class()(student, teacher_features, view_params, seed, student_layer=student_layer,
+                                 scale=scale, kernel=kernel, name=name)

@@ -80,6 +80,12 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 30 `30_train_edgedcnet9_b2s1_kd_hinton_seed26` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 26 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed26`) |
 | 31 `31_train_edgedcnet9_b2s1_kd_hinton_seed27` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 27 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed27`) |
 | 32 `32_train_edgedcnet9_b2s1_kd_hinton_seed28` | T4 GPU, ~2–2.5 h (as 28) | 11, 12b, push | 28 with seed 28 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed28`) |
+| 33 `33_train_edgedcnet9_b2s1_kd_hinton_at` | T4 GPU, ~2–3 h | 11, 12b, 21, push | 28 + attention transfer β 50 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_at50_vkd_96_seed25`) |
+| 34 `34_train_edgedcnet9_b2s1_views_at` | T4 GPU, ~1.5–3 h | 11, 12b, 21, push | CE on the stored views + AT β 50, no Hinton (run `..._b2s1_views_at50_96_seed25`) |
+| 35 `35_train_edgedcnet9_b2s1_views_ce` | T4 GPU, ~1.5–2.5 h | 11, 12b, push | control: CE on the stored views, α = 0 (run `..._b2s1_views_96_seed25`) |
+| 36 `36_train_edgedcnet9_b2s1_fitnets_hint` | T4 GPU, ~1–2 h (estimate) | 11, 23, push | FitNets stage 1 (hint training) → `models/student/..._b2s1_fitnets_hint_96_seed25.weights.h5`; **run before 37 and 38** |
+| 37 `37_train_edgedcnet9_b2s1_fitnets_kd_hinton` | T4 GPU, ~2–3 h | 36, 12b, push | FitNets stage 2 + Hinton KD (run `..._b2s1_fitnets_kd_T4_a09_vkd_96_seed25`) |
+| 38 `38_train_edgedcnet9_b2s1_fitnets_views_ce` | T4 GPU, ~1.5–2.5 h | 36, 12b, push | FitNets stage 2 + CE on the stored views (run `..._b2s1_fitnets_views_96_seed25`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

@@ -91,6 +91,12 @@ MyDrive/master_rad/
 | 30 | [30_train_edgedcnet9_b2s1_kd_hinton_seed26.ipynb](notebooks/30_train_edgedcnet9_b2s1_kd_hinton_seed26.ipynb) | T4 GPU | Notebook 28 with a second training seed (26): run-to-run spread of the best recipe |
 | 31 | [31_train_edgedcnet9_b2s1_kd_hinton_seed27.ipynb](notebooks/31_train_edgedcnet9_b2s1_kd_hinton_seed27.ipynb) | T4 GPU | Notebook 28 with a third training seed (27) |
 | 32 | [32_train_edgedcnet9_b2s1_kd_hinton_seed28.ipynb](notebooks/32_train_edgedcnet9_b2s1_kd_hinton_seed28.ipynb) | T4 GPU | Notebook 28 with a fourth training seed (28) |
+| 33 | [33_train_edgedcnet9_b2s1_kd_hinton_at.ipynb](notebooks/33_train_edgedcnet9_b2s1_kd_hinton_at.ipynb) | T4 GPU | Feature KD on 28: Hinton KD + attention transfer (β 50, teacher maps of notebook 21 pooled to the student) |
+| 34 | [34_train_edgedcnet9_b2s1_views_at.ipynb](notebooks/34_train_edgedcnet9_b2s1_views_at.ipynb) | T4 GPU | Attention transfer without Hinton KD (CE on the 32 stored views + AT) |
+| 35 | [35_train_edgedcnet9_b2s1_views_ce.ipynb](notebooks/35_train_edgedcnet9_b2s1_views_ce.ipynb) | T4 GPU | Control: CE on the 32 stored views (recipe 28 with α = 0), baseline of 34 and 38 |
+| 36 | [36_train_edgedcnet9_b2s1_fitnets_hint.ipynb](notebooks/36_train_edgedcnet9_b2s1_fitnets_hint.ipynb) | T4 GPU | FitNets stage 1: hint training up to `b7` against MobileNetV2 96 `block_5_add` (teacher in flight) |
+| 37 | [37_train_edgedcnet9_b2s1_fitnets_kd_hinton.ipynb](notebooks/37_train_edgedcnet9_b2s1_fitnets_kd_hinton.ipynb) | T4 GPU | FitNets stage 2 with Hinton KD (recipe 28 from the stage-1 weights) |
+| 38 | [38_train_edgedcnet9_b2s1_fitnets_views_ce.ipynb](notebooks/38_train_edgedcnet9_b2s1_fitnets_views_ce.ipynb) | T4 GPU | FitNets stage 2 without KD (CE on the stored views from the stage-1 weights) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
