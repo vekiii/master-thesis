@@ -451,7 +451,11 @@ def _trainer_class():
             if self.use_at:
                 if val_logits is not None and val_at_maps is None:
                     raise ValueError('the val loss needs the teacher maps of the clean val images (val_at_maps)')
-                self.at_maps = tf.constant(at_maps, tf.float16)
+                # kept on the GPU (1.25 GB for 103,705 x 32 views): the host copy is only temporary, so host RAM
+                # holds the maps once at most (the caller should drop its numpy array afterwards)
+                dev = '/GPU:0' if tf.config.list_physical_devices('GPU') else '/CPU:0'
+                with tf.device(dev):
+                    self.at_maps = tf.identity(tf.constant(at_maps, tf.float16))
                 self.val_at_maps = None if val_at_maps is None else tf.constant(val_at_maps, tf.float16)
                 self.at_sizes = tuple(int(v) for v in at_sizes)
                 self.at_beta = float(at_beta)
