@@ -1,0 +1,193 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_views_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, strides 1-1-1-2-1-2-1-2-1, GMP head, CE on the stored views)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "random (Keras defaults)",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_views_96_seed25.keras"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE with the true labels on the stored views",
+    "kd": {
+      "type": "none (alpha = 0: CE with the true labels)",
+      "temperature": 4.0,
+      "alpha": 0.0,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": null,
+      "fitnets": null
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "the training loss (softmax CE with the true labels on the stored views) on the clean val images"
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (as 28)",
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 82,
+    "best_epoch": 62,
+    "best_val_loss": 0.34025,
+    "best_val_acc": 0.84856,
+    "best_val_ce": 0.34025,
+    "best_val_kd": 1.26588,
+    "best_val_at": null,
+    "mean_epoch_time_s": 50.7,
+    "total_train_time_min": 69.3,
+    "lr_at_best_epoch": 0.0005000000237487257,
+    "final_lr": 0.0001250000059371814,
+    "lr_reductions": [
+      {
+        "after_epoch": 56,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 70,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 78,
+        "lr": 0.0001250000059371814
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.84856,
+      "precision": 0.86552,
+      "recall": 0.80989,
+      "f1": 0.83678,
+      "specificity": 0.88417,
+      "balanced_accuracy": 0.84703,
+      "confusion": {
+        "tp": 4473,
+        "fp": 695,
+        "tn": 5305,
+        "fn": 1050
+      },
+      "roc_auc": 0.92599
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.83993,
+      "precision": 0.85115,
+      "recall": 0.80053,
+      "f1": 0.82506,
+      "specificity": 0.87509,
+      "balanced_accuracy": 0.83781,
+      "confusion": {
+        "tp": 3042,
+        "fp": 532,
+        "tn": 3727,
+        "fn": 758
+      },
+      "roc_auc": 0.9184
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.84856,
+      "mean_confidence": 0.86,
+      "ece": 0.01293,
+      "nll": 0.34025
+    },
+    "test": {
+      "accuracy": 0.83993,
+      "mean_confidence": 0.85612,
+      "ece": 0.01637,
+      "nll": 0.35268
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.85643,
+    "student_right_teacher_wrong": 200,
+    "student_wrong_teacher_right": 957
+  },
+  "val_attention_cosine_with_teacher": {
+    "this_run": {
+      "12x12": 0.8752,
+      "6x6": 0.9233,
+      "3x3": 0.8157
+    },
+    "28 (KD, no feature term)": {
+      "12x12": 0.9178,
+      "6x6": 0.9446,
+      "3x3": 0.7624
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "256084c Refactor notebooks and update KD implementation"
+  },
+  "session_time_s": 4785
+}
