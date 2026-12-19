@@ -86,6 +86,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 36 `36_train_edgedcnet9_b2s1_fitnets_hint` | T4 GPU, ~1–2 h (estimate) | 11, 23, push | FitNets stage 1 (hint training) → `models/student/..._b2s1_fitnets_hint_96_seed25.weights.h5`; **run before 37 and 38** |
 | 37 `37_train_edgedcnet9_b2s1_fitnets_kd_hinton` | T4 GPU, ~2–3 h | 36, 12b, push | FitNets stage 2 + Hinton KD (run `..._b2s1_fitnets_kd_T4_a09_vkd_96_seed25`) |
 | 38 `38_train_edgedcnet9_b2s1_fitnets_views_ce` | T4 GPU, ~1.5–2.5 h | 36, 12b, push | FitNets stage 2 + CE on the stored views (run `..._b2s1_fitnets_views_96_seed25`) |
+| 39 `39_train_edgedcnet9_b2s1_fitnets1x1_hint` | T4 GPU, ~1.5–2 h | 11, 23, push | FitNets stage 1 with a 1×1 regressor → `models/student/..._b2s1_fitnets1x1_hint_96_seed25.weights.h5`; **run before 40** |
+| 40 `40_train_edgedcnet9_b2s1_fitnets1x1_views_ce` | T4 GPU, ~1–2 h | 39, 12b, push | FitNets stage 2 + CE on the stored views from 39 (run `..._b2s1_fitnets1x1_views_96_seed25`); compare with 38 |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

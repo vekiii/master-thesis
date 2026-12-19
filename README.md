@@ -97,6 +97,8 @@ MyDrive/master_rad/
 | 36 | [36_train_edgedcnet9_b2s1_fitnets_hint.ipynb](notebooks/36_train_edgedcnet9_b2s1_fitnets_hint.ipynb) | T4 GPU | FitNets stage 1: hint training up to `b7` against MobileNetV2 96 `block_5_add` (teacher in flight) |
 | 37 | [37_train_edgedcnet9_b2s1_fitnets_kd_hinton.ipynb](notebooks/37_train_edgedcnet9_b2s1_fitnets_kd_hinton.ipynb) | T4 GPU | FitNets stage 2 with Hinton KD (recipe 28 from the stage-1 weights) |
 | 38 | [38_train_edgedcnet9_b2s1_fitnets_views_ce.ipynb](notebooks/38_train_edgedcnet9_b2s1_fitnets_views_ce.ipynb) | T4 GPU | FitNets stage 2 without KD (CE on the stored views from the stage-1 weights) |
+| 39 | [39_train_edgedcnet9_b2s1_fitnets1x1_hint.ipynb](notebooks/39_train_edgedcnet9_b2s1_fitnets1x1_hint.ipynb) | T4 GPU | FitNets stage 1 as 36, with a 1×1 regressor instead of 3×3 |
+| 40 | [40_train_edgedcnet9_b2s1_fitnets1x1_views_ce.ipynb](notebooks/40_train_edgedcnet9_b2s1_fitnets1x1_views_ce.ipynb) | T4 GPU | FitNets stage 2 without KD (as 38) from the 1×1-regressor stage 1 of 39 |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
