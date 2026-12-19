@@ -1815,6 +1815,37 @@ The 2×2 designs (test accuracy, seed 25; 28 also as the three-seed mean):
   particular stage-1 run is not measured; a second seed of stage 2 (same stage-1 weights) would measure only the
   stage-2 noise, a second seed of both stages the full spread.
 
+### FitNets stage 1 with a 1×1 regressor (notebook 39, 2026-12-19)
+
+The user's variant of notebook 36: everything identical (student of 27/28 with the seed-25 initialization, guided
+layer `b7_pw_relu6` 12×12×64, hint layer `block_5_add` 12×12×32 of MobileNetV2 96 in flight on the same stored view,
+loss = MSE / s with the same s = 41.35, ES on the val hint loss), except the regressor: **1×1 conv (linear, 64 → 32,
+2,080 parameters) instead of 3×3 (18,464)**. Idea: a 3×3 regressor is larger than the guided part of the student
+(10,760 parameters) and can absorb part of the mapping itself; a 1×1 regressor is only a per-position linear
+projection (the usual connector in later feature-KD work, e.g. Heo et al. 2019), so the student's own features have
+to be closer to the teacher's. Stage 2 = notebook 40 (CE on the stored views, compared with 38 and 35). Run
+`edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_hint_96_seed25`. git `c135e57`. 101 epochs, 65 s/epoch, 109 min.
+
+| Epoch | 1 | 11 | 31 | 51 | 81 (best) | 101 |
+|---|---:|---:|---:|---:|---:|---:|
+| train hint loss (stored views) | 0.601 | 0.300 | 0.277 | 0.272 | 0.270 | 0.270 |
+| val hint loss (clean images) | 0.598 | 0.381 | 0.330 | 0.324 | **0.314** | 0.314 |
+| val hint loss, 36 (3×3 regressor) | 0.579 | 0.355 | 0.313 | 0.271 | 0.264 (best, ep. 73) | – |
+| LR | 1e-3 | 1e-3 | 5e-4 | 5e-4 | 1.25e-4 | 1.6e-5 |
+
+LR halvings after epochs 24, 51, 63, 79, 89, 97. Saved: `models/student/..._fitnets1x1_hint_96_seed25.weights.h5`.
+
+**Analysis.**
+
+* **Higher hint error, as expected:** 0.314 instead of 0.264 on the clean val images (train 0.270 instead of 0.222).
+  With a 1×1 regressor the student itself must produce features that are a linear projection of the teacher's, and
+  it reaches ~69 % of the teacher's feature energy instead of ~74 %. The difference is the part the 3×3 regressor did
+  on its own (spatial mixing over 3×3 neighbourhoods).
+* **The two numbers are not a quality ranking of the student:** a lower hint loss with a bigger regressor does not mean
+  better student features – it may mean the opposite (more of the work in the discarded layer). Only the test accuracy
+  after stage 2 (notebook 40 vs 38) answers whether the 1×1 regressor transfers more into the student's weights.
+* **Converged and stable** as 36: flat from epoch ~80, train ~0.044 below val throughout (36: ~0.042), six LR halvings.
+
 ### Student: EdgeDCNet13 – 09 with 4 more stride-1 blocks at 12×12, 6×6 and 3×3 (more depth and parameters), CE, 96×96 (notebook 25, 2026-12-15)
 
 One change against 09: four extra depthwise-separable blocks with stride 1 (same channels in and out) on the small
@@ -2231,6 +2262,10 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
+| EdgeDCNet9 with block 2 at stride 1 (27, CE) @96 | INT8 PTQ `.tflite` | PC | 0.8348 | 0.8765 | 0.7563 | 0.8120 | 0.9049 | 0.9152 | 2874 / 405 / 3854 / 926 |
+| EdgeDCNet9 with block 2 at stride 1 (27, CE) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8348 | 0.8765 | 0.7563 | 0.8120 | 0.9049 | 0.9152 | 2874 / 405 / 3854 / 926 |
+| FitNets stage 2 without KD (38) @96 | INT8 PTQ `.tflite` | PC | 0.8602 | 0.8958 | 0.7961 | 0.8430 | 0.9174 | 0.9313 | 3025 / 352 / 3907 / 775 |
+| FitNets stage 2 without KD (38) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8602 | 0.8958 | 0.7961 | 0.8430 | 0.9174 | 0.9313 | 3025 / 352 / 3907 / 775 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
@@ -2321,7 +2356,9 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
 | 09 | 0.8147 | 61 / 65 | −0.04 | 0.15 | – | – |
 | 10 (6×6) | 0.8166 | 138 / 41 | −0.12 | 0.20 | 0.058 | −7.9 … 7.4 |
 | 12b (KD) | 0.8265 | 131 / 109 | −0.11 | 0.40 | 0.071 | −10.9 … 10.8 |
-| 28 (block 2 stride 1 + KD) | 0.8557 | 116 / 81 | – | – | 0.074 | – |
+| 28 (block 2 stride 1 + KD) | 0.8557 | 149 / 48 | −0.21 | 0.40 | 0.074 | −9.6 … 20.0 |
+| 27 (block 2 stride 1, CE) | 0.8348 | 221 / 35 | −0.20 | 0.28 | 0.060 | −6.5 … 15.2 |
+| 38 (FitNets stage 2, no KD) | 0.8602 | 359 / 52 | −0.46 | 0.64 | 0.075 | −8.1 … 17.7 |
 
 **Analysis.**
 
@@ -2365,11 +2402,41 @@ set: 82,936 B (12b 82,120 B), ops `CONV_2D, DEPTHWISE_CONV_2D, FULLY_CONNECTED, 
 `pixel − 128`, output scale 0.074; Keras vs INT8 on the calibration images 97.3 % equal decisions. FP32 `.tflite` =
 Keras (identical confusion matrix). INT8 on the PC: **0.8557** (−0.06 pp against float, 197 flips: 101 / 96,
 McNemar p = 0.78); the operating point moves a little towards "no person" (recall 0.839 → 0.825, specificity
-0.872 → 0.883; flips person → no person 116, no person → person 81); 38 output ties (20 no-person), 0.8559 if ties
+0.872 → 0.883; flips person → no person 149, no person → person 48; corrected 2026-12-19, first recorded as 116 / 81); 38 output ties (20 no-person), 0.8559 if ties
 counted as "no person". ESP32-S3 (ESP-NN): 0.8557, the same decision as the PC on all 8,059 images (8,021 identical
 outputs, the rest within 1 LSB), **42.79 ms** per inference (bench, 50 runs, std 5 µs; 12b 23.36 ms), arena
 **103,308 B** in internal SRAM (12b 85,148 B). Analysis: PTQ is again practically lossless; the price of the higher
 internal resolution on the device is 1.83× the latency and +21 % arena, the Flash size is unchanged.
+
+**27 and 38, PTQ INT8 and ESP32-S3 (2026-12-19).** The same conversion (fixed 1,500-image calibration set, int8 input
+`pixel − 128`), the same ops and the same 37,354 weights as 28.
+
+| Model | `.tflite` (B) | Keras vs INT8 decisions, calibration images | Float test acc. | INT8 test acc. | vs float (test, per image) | McNemar p | Recall float → INT8 | Specificity float → INT8 |
+|---|---:|---:|---:|---:|---|---:|---|---|
+| 27 (CE) | 80,704 | 96.60 % | 0.8378 | 0.8348 | −0.30 pp; 256 flips (140 lost, 116 gained) | 0.15 | 0.784 → 0.756 | 0.886 → 0.905 |
+| 28 (KD) | 82,936 | 97.3 % | 0.8563 | 0.8557 | −0.06 pp; 197 flips (101 lost, 96 gained) | 0.78 | 0.839 → 0.825 | 0.872 → 0.883 |
+| 38 (FitNets, no KD) | 82,936 | 94.73 % | 0.8615 | **0.8602** | −0.14 pp; 411 flips (211 lost, 200 gained) | 0.62 | 0.838 → **0.796** | 0.883 → **0.917** |
+
+ESP32-S3 (ESP-NN): both reproduce the PC decisions on all 8,059 images (27: 8,052 identical outputs, 38: 8,045, the
+rest within 1 LSB); latency 42.79 ms (bench) and arena 103,308 B in internal SRAM, both identical to 28 (same graph).
+27's file is 2.2 KB smaller only because its tensor names are shorter (10,761 vs 13,029 characters; the KD and FitNets
+models were saved from a trainer wrapper); the weights and the graph are the same.
+
+**Analysis.**
+
+* **38 stays the most accurate EdgeDCNet after quantization: INT8 0.8602**, +0.45 pp above 28 INT8 (0.8557), at the
+  same latency, arena and Flash size. The accuracy loss from PTQ is small and not significant for all three
+  (−0.06 to −0.30 pp).
+* **But all three stride-1 models move their operating point towards "no person" in INT8**, which 09 did not
+  (61 / 65 flips, shift −0.04): the INT8 logit gap (person − no person) is on average 0.20 (27), 0.21 (28) and
+  **0.46 (38)** lower than in float, and the flips are mostly person → no person (221 / 35, 149 / 48, 359 / 52). For
+  38 this costs **4.2 pp of recall** (0.838 → 0.796) and gives back 3.4 pp of specificity – accuracy hides it because
+  the two classes are almost balanced. This is the same kind of systematic error as the teacher's (−0.26), not random
+  rounding noise.
+* 38 is the most sensitive to quantization (411 flips, logit correlation 0.988 vs 0.996 for 27/28, mean |Δ gap| 0.64).
+  Possible cause (not checked per layer): the hint-trained early layers reproduce the scale of the teacher's features,
+  so some activation ranges are wider and the 8-bit steps coarser. Remedies if the recall matters: a decision threshold
+  corrected for the shift (estimated on the calibration set, not on test), per-layer range inspection, or QAT for 38.
 
 ## ESP32-S3 measurements
 
@@ -2385,6 +2452,8 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | 10 (09 + 6×6 internal res.) @96 | INT8 | ESP-NN | 0.8166 | 8059 / 8059 | 8048 / 8059 (max 1 LSB) | 28.11 ms | 28.67 ms | 85,052 B | internal SRAM | 80,704 B |
 | 12b (09 + Hinton KD T = 4) @96 | INT8 | ESP-NN | 0.8264 | 8058 / 8059 | 8031 / 8059 (max 1 LSB) | 23.36 ms | 23.93 ms | 85,148 B | internal SRAM | 82,120 B |
 | **28 (block 2 stride 1 + KD) @96** | INT8 | ESP-NN | **0.8557** | 8059 / 8059 | 8021 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
+| 27 (block 2 stride 1, CE) @96 | INT8 | ESP-NN | 0.8348 | 8059 / 8059 | 8052 / 8059 (max 1 LSB) | 42.79 ms | 43.36 ms | 103,308 B | internal SRAM | 80,704 B |
+| **38 (FitNets stage 2, no KD) @96** | INT8 | ESP-NN | **0.8602** | 8059 / 8059 | 8045 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 | 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
 | 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
@@ -2455,6 +2524,22 @@ Files: `results/edgedcnet9_bn_rlr_stem8pad_ch128_kd_T4_a09_vkd_96_seed25/int8_mc
   12b keeps 1.17 pp of the gain over 09 at zero cost on the device.
 
 Files: `results/teacher_mobilenetv2_160_seed25/int8_mcu_espnn{.json,_outputs.csv}`.
+
+**Deployment summary (2026-12-19): the main models on the ESP32-S3.** Test accuracy on the full test split
+(8,059 images; INT8 rows measured on the board, identical to the PC; the FP32 row: accuracy of the FP32 `.tflite` on
+the PC, which equals Keras, latency and RAM from the board bench). Latency = mean of 50 consecutive `Invoke()`. RAM =
+tensor arena (all intermediate activations and scratch buffers; the weights stay in flash and are read from there).
+Flash = size of the `.tflite` model.
+
+| Model | Format, kernels | Test acc. | Latency | RAM (tensor arena) | Arena in | Flash (model) |
+|---|---|---:|---:|---:|---|---:|
+| 09 (first modified EdgeDCNet9) | INT8, ESP-NN | 0.8147 | 23.37 ms | 85,148 B | internal SRAM | 79,832 B |
+| 27 (block 2 stride 1, CE) | INT8, ESP-NN | 0.8348 | 42.79 ms | 103,308 B | internal SRAM | 80,704 B |
+| 28 (27 + Hinton KD) | INT8, ESP-NN | 0.8557 | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
+| 38 (27 + FitNets start, no KD) | INT8, ESP-NN | **0.8602** | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
+| 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
+| 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
+| Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |
 
 **Reference build (TFLM reference kernels, `firmware/build_ref`): 28 in FP32 and INT8, teacher in INT8 (2026-12-15/16).**
 
