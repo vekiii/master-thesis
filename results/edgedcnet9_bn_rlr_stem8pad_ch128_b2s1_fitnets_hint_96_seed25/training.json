@@ -1,0 +1,165 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_hint_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student (27/28), FitNets stage 1 (hint training)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "head": "gmp",
+    "weights": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_hint_96_seed25.weights.h5",
+    "trained_layers": [
+      "stem",
+      "stem_bn",
+      "b1_dw",
+      "b1_dw_bn",
+      "b1_pw",
+      "b1_pw_bn",
+      "b2_dw",
+      "b2_dw_bn",
+      "b2_pw",
+      "b2_pw_bn",
+      "b3_dw",
+      "b3_dw_bn",
+      "b3_pw",
+      "b3_pw_bn",
+      "b4_dw",
+      "b4_dw_bn",
+      "b4_pw",
+      "b4_pw_bn",
+      "b5_dw",
+      "b5_dw_bn",
+      "b5_pw",
+      "b5_pw_bn",
+      "b6_dw",
+      "b6_dw_bn",
+      "b6_pw",
+      "b6_pw_bn",
+      "b7_dw",
+      "b7_dw_bn",
+      "b7_pw",
+      "b7_pw_bn"
+    ],
+    "params_trained_student": 10760,
+    "params_regressor": 18464
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "optimizer": "Adam",
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "fitnets": {
+      "reference": "Romero et al. 2015",
+      "stage": 1,
+      "guided_layer": "b7_pw_relu6",
+      "hint_teacher": "teacher_mobilenetv2_96_seed25",
+      "hint_layer": "block_5_add",
+      "regressor": "Conv2D 3x3, linear, with bias",
+      "loss": "mean((regressor(student) - teacher)^2) / s",
+      "scale_s": 41.34685262044271,
+      "scale_images": "first 4096 clean val images"
+    },
+    "early_stopping": {
+      "monitor": "val_loss (hint loss, clean val images)",
+      "patience": 20,
+      "min_delta": 0.001
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (teacher_mobilenetv2_160_seed25_k32_seed25), as 28; the teacher sees the same view"
+    },
+    "deterministic": true
+  },
+  "hint_teacher_val": {
+    "n": 11523,
+    "accuracy": 0.90879,
+    "precision": 0.92835,
+    "recall": 0.87742,
+    "f1": 0.90217,
+    "specificity": 0.93767,
+    "balanced_accuracy": 0.90754,
+    "confusion": {
+      "tp": 4846,
+      "fp": 374,
+      "tn": 5626,
+      "fn": 677
+    },
+    "roc_auc": 0.96667
+  },
+  "training": {
+    "epochs_run": 93,
+    "best_epoch": 73,
+    "best_val_hint_loss": 0.26421,
+    "val_hint_loss_saved_weights_last_regressor": 0.26462,
+    "first_epoch_val_hint_loss": 0.57937,
+    "mean_epoch_time_s": 64.9,
+    "total_train_time_min": 100.6,
+    "lr_at_best_epoch": 6.25000029685907e-05,
+    "final_lr": 1.5625000742147677e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 36,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 53,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 63,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 72,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 81,
+        "lr": 3.125000148429535e-05
+      },
+      {
+        "after_epoch": 89,
+        "lr": 1.5625000742147677e-05
+      }
+    ]
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.21.0",
+    "tf_keras": "2.21.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "26cfa19 Add training results and visualizations for EdgeDCNet9 model"
+  },
+  "session_time_s": 6381
+}
