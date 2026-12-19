@@ -257,7 +257,7 @@ LR reductions after epochs 33, 58, 68, 78, 86 (1e-3 → 3.1e-5); the best epoch 
 
 **Analysis.**
 
-* GAP is worse than global max: test 0.7767 vs 0.7903 (−1.37 pp, 110 images), ROC AUC 0.861 vs 0.868, F1 0.752 vs
+* GAP is worse than global max: test 0.7766 vs 0.7903 (−1.36 pp, 110 images), ROC AUC 0.861 vs 0.868, F1 0.752 vs
   0.767; val 0.7924 vs 0.7985 (−0.6 pp), best val loss 0.4419 vs 0.4304. The test difference is ≈ 2 standard errors
   of an unpaired difference (≈ 0.65 pp); a paired McNemar test needs per-image outputs of 06 (not yet generated).
   Recall and specificity drop by the same amount (0.719 vs 0.733 and 0.828 vs 0.842, both −1.4 pp): the operating
@@ -1475,8 +1475,8 @@ ECE 0.056. McNemar (exact, test): against 28 430 / 459 (−0.36 pp, p = 0.35); a
 against 27 +1.49 pp (p = 1·10⁻⁴); against 12b +2.32 pp (p = 1·10⁻⁸); against 09 +3.57 pp; against the CNN assistant 16
 −0.37 pp (p = 0.36). Agreement with the teacher 0.874.
 
-**Three seeds of the recipe (28, 30, 31): test 0.8535 ± 0.0025 (range 0.8514–0.8563), val 0.8591 ± 0.0040** (mean ±
-sample standard deviation, n = 3; a 95 % t-interval for the mean is ±0.63 pp).
+**Three seeds of the recipe (28, 30, 31): test 0.8535 ± 0.0026 (range 0.8514–0.8563), val 0.8591 ± 0.0040** (mean ±
+sample standard deviation, n = 3; a 95 % t-interval for the mean is ±0.64 pp).
 
 | Test accuracy by group | 27 | 28 (seed 25) | 30 (seed 26) | **31 (seed 27)** |
 |---|---:|---:|---:|---:|
@@ -1489,10 +1489,10 @@ sample standard deviation, n = 3; a 95 % t-interval for the mean is ±0.63 pp).
 **Analysis.**
 
 * **The third seed lands between the first two:** 0.8527, against 0.8563 (28) and 0.8514 (30), none of the differences
-  significant. All three runs are above 85 %. The recipe's result is **85.3 % ± 0.25 pp** (three seeds); 28, the run that
+  significant. All three runs are above 85 %. The recipe's result is **85.3 % ± 0.26 pp** (three seeds); 28, the run that
   was quantized and measured on the device, is the best of the three (+0.28 pp over the mean), so the mean, not 85.6 %,
   is the number to quote for the recipe.
-* **The spread estimate holds.** With three runs the sample standard deviation is 0.25 pp (two runs: 0.35 pp) and the
+* **The spread estimate holds.** With three runs the sample standard deviation is 0.26 pp (two runs: 0.35 pp) and the
   largest pairwise difference 0.50 pp. The main findings stay far outside it: KD on top of the stride-1 architecture is
   +1.57 pp on average (three KD seeds against the single CE run 27, each pair p ≤ 6·10⁻⁴), the architecture under KD
   +2.40 pp over 12b.
@@ -1524,10 +1524,10 @@ AT term (unweighted): 0.0215 in epoch 1, 0.0143 after 5 epochs, 0.0101 at the be
 similarity of the student's attention maps with the teacher's on the clean val images (12×12 / 6×6 / 3×3): **0.963 /
 0.975 / 0.963**, against 0.918 / 0.945 / 0.762 for 28.
 
-Test (8,059 images), Keras float32: **accuracy 0.8548**, precision 0.8543, recall 0.8345, F1 0.8443, specificity
+Test (8,059 images), Keras float32: **accuracy 0.8548**, precision 0.8543, recall 0.8345, F1 0.8442, specificity
 0.8730, ROC AUC 0.9283; confusion TP/FP/TN/FN 3171 / 541 / 3718 / 629. Val: accuracy 0.8574, F1 0.8496, ROC AUC 0.9336.
 ECE 0.053. McNemar (exact, test): against 28 432 / 444 (−0.15 pp, p = 0.71); against 30 +0.35 pp (p = 0.36); against
-31 +0.21 pp (p = 0.58); **+0.14 pp over the three-seed mean of 28** (0.8535 ± 0.0025); against 27 +1.70 pp
+31 +0.21 pp (p = 0.58); **+0.14 pp over the three-seed mean of 28** (0.8535 ± 0.0026); against 27 +1.70 pp
 (p = 1·10⁻⁵); against 12b +2.53 pp. Agreement with the teacher 0.875 (28: 0.871–0.874).
 
 | Test accuracy by group | 27 | 28 | 30 | 31 | **33 (28 + AT)** |
@@ -1542,7 +1542,7 @@ ECE 0.053. McNemar (exact, test): against 28 432 / 444 (−0.15 pp, p = 0.71); a
 
 * **Attention transfer adds nothing on top of Hinton KD, also for the stronger student.** 0.8548 against 0.8563 for
   28 with the same seed (p = 0.71) and +0.14 pp over the three-seed mean of the recipe – well inside the seed spread
-  (0.25 pp). Every group is within the range of the three KD seeds. The same result as notebook 22 on 09 (−0.10 pp).
+  (0.26 pp). Every group is within the range of the three KD seeds. The same result as notebook 22 on 09 (−0.10 pp).
 * **The AT term works mechanically:** it is learned in the first epochs and then stays flat (0.010, train = val), and
   the student's maps become almost identical to the teacher's – most at the deepest layer (6×6 map, cosine 0.76 →
   0.96). The student now looks where the teacher looks, and it does not change a single group's accuracy.
@@ -1574,8 +1574,8 @@ the AT term, still to run); 27 (CE with fresh random augmentations) differs in t
 AT term (unweighted) 0.0198 in epoch 1, 0.0094 at the best epoch; cosine with the teacher maps on clean val images
 (12×12 / 6×6 / 3×3) **0.969 / 0.978 / 0.965** (33 with KD: 0.963 / 0.975 / 0.963; 28: 0.918 / 0.945 / 0.762).
 
-Test (8,059 images), Keras float32: **accuracy 0.8517**, precision 0.8570, recall 0.8229, F1 0.8396, specificity
-0.8774, ROC AUC 0.9269; confusion TP/FP/TN/FN 3127 / 522 / 3737 / 673. Val: accuracy 0.8586, F1 0.8501, ROC AUC 0.9323.
+Test (8,059 images), Keras float32: **accuracy 0.8517**, precision 0.8569, recall 0.8229, F1 0.8396, specificity
+0.8774, ROC AUC 0.9268; confusion TP/FP/TN/FN 3127 / 522 / 3737 / 673. Val: accuracy 0.8586, F1 0.8501, ROC AUC 0.9323.
 **ECE 0.024** (mean confidence 0.871; KD runs 0.053–0.057). McNemar (exact, test): against 27 535 / 423 (**+1.39 pp,
 p = 3·10⁻⁴**); against 28 −0.46 pp (p = 0.24); against 30 +0.04 pp; against 31 −0.10 pp; against 33 −0.31 pp
 (p = 0.41). Agreement with the teacher 0.872 (28: 0.871–0.874).
@@ -1617,7 +1617,7 @@ Everything else as 27/28. It is also the "α = 0 with the same views" control po
 | `..._b2s1_views_96_seed25` (35) | 82 | 62 | 0.8486 | 0.8505 (epoch 74) | 0.3402 | 0.8552 | 0.7 pp | 5e-4 | after 56 |
 | 34 (CE + AT) | 129 | 109 | 0.8586 | 0.8611 | 0.3262 | 0.8746 | 1.6 pp | 6.25e-5 | after 73 |
 
-Test (8,059 images), Keras float32: **accuracy 0.8399**, precision 0.8512, recall 0.8005, F1 0.8251, specificity
+Test (8,059 images), Keras float32: **accuracy 0.8399**, precision 0.8511, recall 0.8005, F1 0.8251, specificity
 0.8751, ROC AUC 0.9184; confusion TP/FP/TN/FN 3042 / 532 / 3727 / 758. Val: accuracy 0.8486, F1 0.8368, ROC AUC 0.9260.
 ECE 0.016. McNemar (exact, test): **35 vs 27 510 / 493 (+0.21 pp, p = 0.61)**; **34 vs 35 +1.18 pp (p = 0.0025)**;
 **28 / 30 / 31 vs 35 +1.64 / +1.14 / +1.28 pp (p = 3·10⁻⁵ / 0.004 / 0.0015)**, three-seed mean +1.35 pp; 33 vs 35
@@ -1705,10 +1705,10 @@ notebook, 30 layers from stage 1), then the whole network is trained with exactl
 Val accuracy at equal epochs (37 / 28): epoch 10 0.785 / 0.772, epoch 20 0.826 / 0.819, epoch 40 0.851 / 0.809,
 epoch 60 0.864 / 0.828, epoch 100 0.869 / 0.846.
 
-Test (8,059 images), Keras float32: **accuracy 0.8620**, precision 0.8631, recall 0.8408, F1 0.8518, specificity
+Test (8,059 images), Keras float32: **accuracy 0.8620**, precision 0.8630, recall 0.8408, F1 0.8518, specificity
 0.8810, ROC AUC 0.9372; confusion TP/FP/TN/FN 3195 / 507 / 3752 / 605. Val: accuracy 0.8698, F1 0.8627, ROC AUC 0.9416.
 ECE 0.050. McNemar (exact, test): **against 28 (same seed) 457 / 411, +0.57 pp, p = 0.13**; against 30 +1.07 pp
-(p = 0.005); against 31 +0.93 pp (p = 0.016); **+0.86 pp over the three-seed mean of 28 (0.8535 ± 0.0025, 3.3 standard
+(p = 0.005); against 31 +0.93 pp (p = 0.016); **+0.86 pp over the three-seed mean of 28 (0.8535 ± 0.0026, 3.3 standard
 deviations)**; against 33 (KD + AT) +0.72 pp (p = 0.054); against 35 (CE) +2.21 pp; against 27 +2.42 pp; against the
 CNN assistant 16 (304k parameters) +0.56 pp (p = 0.17); against the distilled assistant 18 −1.71 pp. Agreement with
 the teacher 0.888 (28: 0.871). Errors: 1,112 (28: 1,158), of which the teacher gets right 741 (28: 797).
@@ -1783,7 +1783,7 @@ The 2×2 designs (test accuracy, seed 25; 28 also as the three-seed mean):
 
 | | Without Hinton KD | With Hinton KD |
 |---|---:|---:|
-| No feature term (random init) | 0.8399 (35) | 0.8563 (28); 0.8535 ± 0.0025 (3 seeds) |
+| No feature term (random init) | 0.8399 (35) | 0.8563 (28); 0.8535 ± 0.0026 (3 seeds) |
 | Attention transfer β 50 | 0.8517 (34) | 0.8548 (33) |
 | FitNets (hint-trained init) | **0.8615 (38)** | **0.8620 (37)** |
 
@@ -2049,7 +2049,7 @@ Why it matters for the thesis:
   the PC and on the device, identical decisions on all 8,059 images). 85.6 % at 43 ms on a 240 MHz microcontroller,
   against 82.6 % at 23 ms (12b) and 93.1 % at 661 ms (teacher).
 * Caveats: one seed per run, except 28, which was repeated with seeds 26 and 27 (notebooks 30, 31): 0.8514 and 0.8527,
-  so the recipe gives **85.3 % ± 0.25 pp** (three seeds, range 85.1–85.6 %). The seed-to-seed spread (largest pairwise
+  so the recipe gives **85.3 % ± 0.26 pp** (three seeds, range 85.1–85.6 %). The seed-to-seed spread (largest pairwise
   difference 0.5 pp) is well below the gains this finding rests on (+2.08 pp for the architecture, +1.35 to +1.85 pp,
   +1.57 pp on average, for KD on top of it). The CE run 27 has a single seed; the control 35 (CE on the same stored views as the KD runs) lands at 0.8399 (= 27, p = 0.61), so the KD gain comes from the soft labels, not from the fixed views (+1.35 pp over 35, three seeds).
 
@@ -2150,7 +2150,7 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
 
 | Test accuracy (seed 25) | Without Hinton KD | With Hinton KD |
 |---|---:|---:|
-| No feature term (random init) | 0.8399 (35) | 0.8563 (28); 0.8535 ± 0.0025 over 3 seeds |
+| No feature term (random init) | 0.8399 (35) | 0.8563 (28); 0.8535 ± 0.0026 over 3 seeds |
 | Attention transfer β 50 | 0.8517 (34): +1.18 pp, p = 0.0025 | 0.8548 (33): −0.15 pp vs 28, p = 0.71 |
 | FitNets (hint-trained start) | 0.8615 (38): +2.16 pp, p = 2·10⁻⁷ | 0.8620 (37): −0.05 pp vs 38, p = 0.91 |
 
@@ -2188,10 +2188,10 @@ in the training notebook (not a deployable file).
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.9309 | 0.9634 | 0.8871 | 0.9237 | 0.9700 | 0.9760 | 3371 / 128 / 4131 / 429 |
 | Teacher MobileNetV2 1.0 @160 | INT8 PTQ `.tflite`, calib v1 (500 random) | PC | 0.9296 | 0.9617 | 0.8861 | 0.9223 | 0.9685 | 0.9761 | 3367 / 134 / 4125 / 433 |
 | EdgeDCNet9 original @96 | Keras float32 | Colab T4 | 0.7593 | 0.7586 | 0.7179 | 0.7377 | 0.7962 | 0.8374 | 2728 / 868 / 3391 / 1072 |
-| EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7716 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
+| EdgeDCNet9 logits @96 | Keras float32 | Colab T4 | 0.7592 | 0.7715 | 0.6950 | 0.7313 | 0.8164 | 0.8380 | 2641 / 782 / 3477 / 1159 |
 | EdgeDCNet9 logits + BN @96 | Keras float32 | Colab T4 | 0.7888 | 0.7990 | 0.7376 | 0.7671 | 0.8345 | 0.8731 | 2803 / 705 / 3554 / 997 |
 | EdgeDCNet9 logits + BN + LR plateau @96 | Keras float32 | Colab T4 | 0.7903 | 0.8049 | 0.7329 | 0.7672 | 0.8415 | 0.8676 | 2785 / 675 / 3584 / 1015 |
-| EdgeDCNet9 logits + BN + LR plateau + GAP @96 | Keras float32 | Colab T4 | 0.7767 | 0.7885 | 0.7192 | 0.7523 | 0.8279 | 0.8614 | 2733 / 733 / 3526 / 1067 |
+| EdgeDCNet9 logits + BN + LR plateau + GAP @96 | Keras float32 | Colab T4 | 0.7766 | 0.7885 | 0.7192 | 0.7523 | 0.8279 | 0.8614 | 2733 / 733 / 3526 / 1067 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded) @96 | Keras float32 | Colab T4 | 0.8054 | 0.8095 | 0.7682 | 0.7883 | 0.8387 | 0.8858 | 2919 / 687 / 3572 / 881 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | Keras float32 | Colab T4 | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 @96 | FP32 `.tflite` | PC | 0.8170 | 0.8345 | 0.7632 | 0.7973 | 0.8650 | 0.8934 | 2900 / 575 / 3684 / 900 |
@@ -2201,10 +2201,12 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | FP32 `.tflite` | PC | 0.8185 | 0.8270 | 0.7776 | 0.8016 | 0.8549 | 0.8975 | 2955 / 618 / 3641 / 845 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | INT8 PTQ `.tflite` | PC | 0.8166 | 0.8340 | 0.7629 | 0.7969 | 0.8645 | 0.8969 | 2899 / 577 / 3682 / 901 |
 | EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128 + 6×6 internal res. @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8166 | 0.8340 | 0.7629 | 0.7969 | 0.8645 | 0.8969 | 2899 / 577 / 3682 / 901 |
-| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 @96 | Keras float32 | Colab T4 | 0.8172 | 0.8341 | 0.7645 | 0.7978 | 0.8643 | 0.8956 | 2905 / 578 / 3681 / 895 |
+| EdgeDCNet9 (09) + Hinton KD T=4 α=0.9 @96 | Keras float32 | Colab T4 | 0.8172 | 0.8341 | 0.7645 | 0.7977 | 0.8643 | 0.8956 | 2905 / 578 / 3681 / 895 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | FP32 `.tflite` | PC | 0.8295 | 0.8261 | 0.8087 | 0.8173 | 0.8481 | 0.9062 | 3073 / 647 / 3612 / 727 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | PC | 0.8265 | 0.8248 | 0.8026 | 0.8136 | 0.8479 | 0.9034 | 3050 / 648 / 3611 / 750 |
+| 12b QAT (notebook 24) @96 | Keras float32 (fake quantization) | Colab T4 | 0.8280 | 0.8224 | 0.8103 | 0.8163 | 0.8439 | 0.9058 | 3079 / 665 / 3594 / 721 |
+| 12b QAT (notebook 24) @96 | INT8 QAT `.tflite` | PC | 0.8252 | 0.8187 | 0.8082 | 0.8134 | 0.8403 | 0.9056 | 3071 / 680 / 3579 / 729 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.9, selected by val KD loss @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8264 | 0.8246 | 0.8026 | 0.8134 | 0.8476 | 0.9034 | 3050 / 649 / 3610 / 750 |
 | EdgeDCNet9 (09) + Hinton KD T=2 α=0.9, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8242 | 0.8291 | 0.7900 | 0.8091 | 0.8547 | 0.9028 | 3002 / 619 / 3640 / 798 |
 | EdgeDCNet9 (09) + Hinton KD T=4 α=0.5, selected by val KD loss @96 | Keras float32 | Colab T4 | 0.8259 | 0.8272 | 0.7974 | 0.8120 | 0.8514 | 0.9037 | 3030 / 633 / 3626 / 770 |
@@ -2221,10 +2223,10 @@ in the training notebook (not a deployable file).
 | Same, trained longer (patience 40, notebook 29) @96 | Keras float32 | Colab T4 | 0.8559 | 0.8544 | 0.8371 | 0.8457 | 0.8727 | 0.9321 | 3181 / 542 / 3717 / 619 |
 | Same as 28, seed 26 (notebook 30) @96 | Keras float32 | Colab T4 | 0.8514 | 0.8449 | 0.8387 | 0.8418 | 0.8626 | 0.9274 | 3187 / 585 / 3674 / 613 |
 | Same as 28, seed 27 (notebook 31) @96 | Keras float32 | Colab T4 | 0.8527 | 0.8538 | 0.8297 | 0.8416 | 0.8732 | 0.9282 | 3153 / 540 / 3719 / 647 |
-| 28 + attention transfer β 50 (notebook 33) @96 | Keras float32 | Colab T4 | 0.8548 | 0.8543 | 0.8345 | 0.8443 | 0.8730 | 0.9283 | 3171 / 541 / 3718 / 629 |
-| 27 on the stored views + attention transfer β 50, no KD (notebook 34) @96 | Keras float32 | Colab T4 | 0.8517 | 0.8570 | 0.8229 | 0.8396 | 0.8774 | 0.9269 | 3127 / 522 / 3737 / 673 |
-| 27 on the stored views (CE, α = 0 control, notebook 35) @96 | Keras float32 | Colab T4 | 0.8399 | 0.8512 | 0.8005 | 0.8251 | 0.8751 | 0.9184 | 3042 / 532 / 3727 / 758 |
-| FitNets stage 2 + Hinton KD (28 from the hint-trained weights, notebook 37) @96 | Keras float32 | Colab T4 | 0.8620 | 0.8631 | 0.8408 | 0.8518 | 0.8810 | 0.9372 | 3195 / 507 / 3752 / 605 |
+| 28 + attention transfer β 50 (notebook 33) @96 | Keras float32 | Colab T4 | 0.8548 | 0.8543 | 0.8345 | 0.8442 | 0.8730 | 0.9283 | 3171 / 541 / 3718 / 629 |
+| 27 on the stored views + attention transfer β 50, no KD (notebook 34) @96 | Keras float32 | Colab T4 | 0.8517 | 0.8569 | 0.8229 | 0.8396 | 0.8774 | 0.9268 | 3127 / 522 / 3737 / 673 |
+| 27 on the stored views (CE, α = 0 control, notebook 35) @96 | Keras float32 | Colab T4 | 0.8399 | 0.8511 | 0.8005 | 0.8251 | 0.8751 | 0.9184 | 3042 / 532 / 3727 / 758 |
+| FitNets stage 2 + Hinton KD (28 from the hint-trained weights, notebook 37) @96 | Keras float32 | Colab T4 | 0.8620 | 0.8630 | 0.8408 | 0.8518 | 0.8810 | 0.9372 | 3195 / 507 / 3752 / 605 |
 | FitNets stage 2 without KD (CE on the stored views from the hint-trained weights, notebook 38) @96 | Keras float32 | Colab T4 | 0.8615 | 0.8643 | 0.8379 | 0.8509 | 0.8826 | 0.9359 | 3184 / 500 / 3759 / 616 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
