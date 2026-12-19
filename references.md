@@ -32,6 +32,12 @@ citing.
   arXiv:2203.08679. Planned (other KD types).
 * A. Romero et al., "FitNets: Hints for Thin Deep Nets", ICLR 2015. arXiv:1412.6550. Planned (feature KD).
 * S. Zagoruyko, N. Komodakis, "Paying More Attention to Attention" (attention transfer), ICLR 2017.
+* K. He, R. Girshick, P. Dollár, "Rethinking ImageNet Pre-training", ICCV 2019. arXiv:1811.08883. Training from
+  scratch on COCO reaches the accuracy of ImageNet pre-training with a longer schedule; pre-training mainly speeds up
+  convergence and matters for small datasets (≤ ~10 K images). Context for the FitNets-as-pre-training finding
+  (results.md, trainability highlight).
+* B. Heo et al., "A Comprehensive Overhaul of Feature Distillation", ICCV 2019. 1×1 convolution (+ BN) as the
+  connector between student and teacher features; motivation for the 1×1 regressor of notebook 39.
   arXiv:1612.03928. Planned (feature KD).
 
 ## Architectures, initialization, normalization

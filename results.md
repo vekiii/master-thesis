@@ -2113,10 +2113,17 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
   would be a larger or different network; *trainability* is what the optimizer finds from a random start. Until
   notebook 38 only the second had been observed, and it was read as the first.
 * **Interpretation for the thesis – FitNets stage 1 as pre-training for a tiny network:** large networks start from
-  pre-trained weights (the MobileNetV2 teacher itself was fine-tuned from ImageNet, part of why it is so strong), but
-  no pre-trained weights exist for a 37 K-parameter network like EdgeDCNet. Stage 1 of FitNets replaces that
-  pre-training: the network is pre-trained to imitate the features of a large pre-trained model instead of on
-  ImageNet. Stated this way: **trained from scratch, the network stops at ~84 %; pre-trained from the teacher's
+  pre-trained weights (the MobileNetV2 teacher was fine-tuned from ImageNet), but no pre-trained weights exist for a
+  37 K-parameter network like EdgeDCNet. Stage 1 of FitNets replaces that pre-training: the network is pre-trained to
+  imitate the features of a large pre-trained model instead of on ImageNet. For a large network on a dataset of
+  VWW's size (~104 K training images), ImageNet pre-training is expected mainly to **shorten** the training (the
+  generic low-, mid- and high-level features need not be learned again), not to raise the final accuracy much: He et
+  al. 2019 ("Rethinking ImageNet Pre-training") reach the pre-trained accuracy from scratch on COCO with a longer
+  schedule, and pre-training made a large difference only with ≤ ~10 K images (the user's view; a MobileNetV2 trained
+  from scratch on VWW was not run). **For the tiny student the hint start changes the end point, not only the speed:**
+  from a random start the network was trained to convergence (27: LR down to 1.6e-5, 114 epochs; a longer schedule did
+  not help the KD student either, notebook 29) and still stopped at 0.858 train accuracy, while the hint start ends at
+  0.885 (35 → 38; the planned continuation of 35 with patience 40 checks this for 35 itself). Stated this way: **trained from scratch, the network stops at ~84 %; pre-trained from the teacher's
   features, the same network reaches ~86 %** (35 → 38). This is a stronger and more useful claim than "the network is
   too small", because the gain comes **without enlarging the model – no cost in latency, arena or Flash on the
   ESP32-S3** (same architecture and parameters as 28: 42.8 ms, 103 KB arena with ESP-NN).
