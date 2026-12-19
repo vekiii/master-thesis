@@ -1420,7 +1420,7 @@ Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_kd_T4_a09_vkd_96_seed26`. git `949ae4
 | 28 (seed 25) | 148 | 128 | 0.7219 | 0.8630 | 0.3385 | 0.8722 | 2.5e-4 | after 106 |
 | `..._b2s1_kd_T4_a09_vkd_96_seed26` (30) | 123 | 103 | 0.7864 | 0.8551 | 0.3614 | 0.8645 | 1.25e-4 | after 61 |
 
-Test (8,059 images), Keras float32: **accuracy 0.8514**, precision 0.8449, recall 0.8387, F1 0.8418, specificity
+Test (8,059 images), Keras float32: **accuracy 0.8513**, precision 0.8449, recall 0.8387, F1 0.8418, specificity
 0.8626, ROC AUC 0.9274; confusion TP/FP/TN/FN 3187 / 585 / 3674 / 613. Val: accuracy 0.8551, F1 0.8474, ROC AUC 0.9324.
 ECE 0.057 (28: 0.053). McNemar (exact, test): against 28 421 / 461 (−0.50 pp, p = 0.19; same decision on only 89.1 %
 of the images, 882 differ); against 27 +1.35 pp (p = 6·10⁻⁴); against 12b +2.18 pp (p = 4·10⁻⁸); against 09 +3.44 pp;
@@ -1438,7 +1438,7 @@ against the CNN assistant 16 −0.51 pp (p = 0.20). Agreement with the teacher 0
 
 **Analysis.**
 
-* **The second seed lands 0.5 pp lower, inside the noise, and still above 85 %.** 0.8514 against 0.8563 (p = 0.19); the
+* **The second seed lands 0.5 pp lower, inside the noise, and still above 85 %.** 0.8513 against 0.8563 (p = 0.19); the
   val accuracy is also lower (−0.8 pp). The recipe's result is therefore **85.4 % ± 0.35 pp** on the test rather than a
   single 85.6 %; the ≥ 85 % goal holds for both seeds.
 * **The yardstick: one seed moves the test accuracy by about 0.5 pp.** Differences of that size or smaller between
@@ -1475,7 +1475,7 @@ ECE 0.056. McNemar (exact, test): against 28 430 / 459 (−0.36 pp, p = 0.35); a
 against 27 +1.49 pp (p = 1·10⁻⁴); against 12b +2.32 pp (p = 1·10⁻⁸); against 09 +3.57 pp; against the CNN assistant 16
 −0.37 pp (p = 0.36). Agreement with the teacher 0.874.
 
-**Three seeds of the recipe (28, 30, 31): test 0.8535 ± 0.0026 (range 0.8514–0.8563), val 0.8591 ± 0.0040** (mean ±
+**Three seeds of the recipe (28, 30, 31): test 0.8535 ± 0.0026 (range 0.8513–0.8563), val 0.8591 ± 0.0040** (mean ±
 sample standard deviation, n = 3; a 95 % t-interval for the mean is ±0.64 pp).
 
 | Test accuracy by group | 27 | 28 (seed 25) | 30 (seed 26) | **31 (seed 27)** |
@@ -1488,7 +1488,7 @@ sample standard deviation, n = 3; a 95 % t-interval for the mean is ±0.64 pp).
 
 **Analysis.**
 
-* **The third seed lands between the first two:** 0.8527, against 0.8563 (28) and 0.8514 (30), none of the differences
+* **The third seed lands between the first two:** 0.8527, against 0.8563 (28) and 0.8513 (30), none of the differences
   significant. All three runs are above 85 %. The recipe's result is **85.3 % ± 0.26 pp** (three seeds); 28, the run that
   was quantized and measured on the device, is the best of the three (+0.28 pp over the mean), so the mean, not 85.6 %,
   is the number to quote for the recipe.
@@ -1591,7 +1591,7 @@ p = 3·10⁻⁴**); against 28 −0.46 pp (p = 0.24); against 30 +0.04 pp; again
 **Analysis (written before notebook 35; resolved there: the fixed views do not matter (35 = 27), so explanation (a) holds, with a caveat on training length – see notebook 35).**
 
 * **Without a Hinton term, the AT run reaches the level of the KD recipe:** 0.8517, +1.39 pp over 27 (p = 3·10⁻⁴),
-  inside the three-seed range of 28 (0.8514–0.8563) and not different from 33 (p = 0.41). Train accuracy 0.875 at a
+  inside the three-seed range of 28 (0.8513–0.8563) and not different from 33 (p = 0.41). Train accuracy 0.875 at a
   similar train − val gap as 27 – the student fits the data better, it does not overfit more.
 * **Two explanations, and notebook 35 decides between them:** (a) the attention maps carry the useful part of the
   teacher's knowledge – where the person is – which on top of Hinton KD (33) was redundant because the soft labels
@@ -1846,6 +1846,71 @@ LR halvings after epochs 24, 51, 63, 79, 89, 97. Saved: `models/student/..._fitn
   after stage 2 (notebook 40 vs 38) answers whether the 1×1 regressor transfers more into the student's weights.
 * **Converged and stable** as 36: flat from epoch ~80, train ~0.044 below val throughout (36: ~0.042), six LR halvings.
 
+### Student: FitNets stage 2 from the 1×1-regressor hint training, without Hinton KD – CE on the stored views (notebook 40, 2026-12-19)
+
+Notebook 38 with one difference: the start is the stage-1 student of notebook 39 (1×1 regressor) instead of 36
+(3×3 regressor). Stem and blocks 1–7 come from notebook 39 (30 layers, checked in the notebook), the layers after
+`b7` are at the seed-25 initialization; plain softmax CE with the true labels on the 32 stored views, α = 0, ES and LR
+plateau on the val CE, dropout 0.1. Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed25`. git
+`191a040`. 91 epochs (best 71, LR 6.25e-5), 53 s/epoch, 81 min (+109 min stage 1).
+
+Test (8,059 images), Keras float32: **accuracy 0.8657**, precision 0.8830, recall 0.8245, F1 0.8527, specificity
+0.9026, ROC AUC 0.9328; confusion TP 3133 / FP 415 / TN 3844 / FN 667. Val: accuracy 0.8703, F1 0.8601, ROC AUC
+0.9407. Calibration (test): mean confidence 0.884, **ECE 0.019**, NLL 0.322 (38: 0.020, 0.318).
+
+| | 35 (random start) | 38 (3×3 regressor) | **40 (1×1 regressor)** |
+|---|---:|---:|---:|
+| Stage-1 val hint loss (relative) | – | 0.264 | 0.314 |
+| Regressor parameters (discarded after stage 1) | – | 18,464 | 2,080 |
+| Train acc (best epoch) | 0.855 | 0.885 | 0.884 |
+| Val acc | 0.8486 | 0.8665 | **0.8703** |
+| Val ROC AUC | 0.9260 | 0.9400 | 0.9407 |
+| Test acc | 0.8399 | 0.8615 | **0.8657** |
+| Test ROC AUC | 0.9184 | 0.9359 | 0.9328 |
+| Recall / specificity (test) | 0.801 / 0.875 | 0.838 / 0.883 | 0.825 / **0.903** |
+| First epoch with val acc ≥ 0.85 | 74 | 32 | 31 |
+
+McNemar (test, exact): vs 38 +0.42 pp, 424 / 390, **p = 0.25**; vs 37 +0.37 pp (p = 0.32); vs 35 +2.58 pp
+(p = 1·10⁻¹⁰); vs 28 +0.94 pp (p = 0.013); vs 30 +1.44 pp (p = 2·10⁻⁴); vs 31 +1.30 pp (p = 6·10⁻⁴); 4.8 standard
+deviations above the three-seed mean of 28 (0.8535 ± 0.0026); vs 27 +2.79 pp; vs 09 +4.88 pp; **vs asistent cnn 16
+(304 K parameters) +0.93 pp (p = 0.016)**; vs the distilled assistant 18 −1.34 pp; vs MobileNetV2 96 −3.87 pp.
+
+By person size (test accuracy per group):
+
+| Model | person < 2 % | 2–10 % | > 10 % | no person, clean | no person, tiny person |
+|---|---:|---:|---:|---:|---:|
+| 27 (CE) | 0.524 | 0.790 | 0.865 | 0.899 | 0.786 |
+| 35 (CE, views) | 0.553 | 0.810 | 0.875 | 0.888 | 0.776 |
+| 28 (KD) | 0.596 | 0.848 | 0.913 | 0.889 | 0.743 |
+| 38 (FitNets 3×3) | 0.606 | 0.831 | 0.921 | 0.894 | 0.794 |
+| **40 (FitNets 1×1)** | 0.579 | 0.818 | 0.911 | **0.911** | **0.842** |
+| asistent cnn 16 | 0.610 | 0.837 | 0.907 | 0.887 | 0.798 |
+| MobileNetV2 96 | 0.584 | 0.866 | 0.959 | 0.953 | 0.836 |
+
+**Analysis.**
+
+* **The most accurate EdgeDCNet so far: 0.8657 test, 0.8703 val**, with the same 37,354 parameters and the same cost
+  on the device as 27/28/38. It is the first EdgeDCNet that is significantly better than the 8× larger CE-trained
+  assistant (16, +0.93 pp, p = 0.016).
+* **The 1×1 regressor is at least as good as 3×3, but the difference from 38 is in the noise of one run** (+0.42 pp,
+  p = 0.25; val +0.38 pp). The direction agrees on val and test and with the idea (with only a linear projection the
+  student's own features must be closer to the teacher's), but it is not proven by one seed. The two FitNets runs
+  together (0.8615, 0.8657) are both above all three KD seeds (0.8513–0.8563), so "FitNets stage 1 as pre-training
+  gives ~86 %" is now supported by two independent stage-1 trainings.
+* **The stage-1 hint loss does not predict stage 2:** 39 had the higher hint error (0.314 vs 0.264) and gives the same
+  or better student – the 3×3 regressor lowered the hint loss partly by doing the mapping itself, in a layer that is
+  thrown away.
+* **Where the difference comes from:** the same fit (train 0.884 vs 0.885) with a smaller train–val gap (1.4 vs
+  1.9 pp). The ranking quality is the same (test AUC 0.933 vs 0.936, val AUC 0.941 vs 0.940), the operating point is
+  more specific: specificity +2.0 pp (0.903; best of all EdgeDCNets), recall −1.3 pp. The gain is on images without a
+  person – clean ones 0.911 (best EdgeDCNet; 27 0.899) and those with a tiny person below the label threshold 0.842
+  (best of all students, above MobileNetV2 96) – while tiny persons < 2 % drop (0.579 vs 0.606). This is exactly the
+  group the student was worst at (false alarms), now at the level of the 96 teacher except on clean images (0.953).
+* **Well calibrated without KD** (ECE 0.019, as 38; KD students 0.050–0.057). Training time: 81 min stage 2 + 109 min
+  stage 1 (38: 71 + 101).
+* **Caveats:** one seed for both stages; single-seed differences below ~0.7 pp are not reliable; the INT8 shift towards
+  "no person" seen for 27/28/38 would push 40, already the most specific, further in that direction – to be measured.
+
 ### Student: EdgeDCNet13 – 09 with 4 more stride-1 blocks at 12×12, 6×6 and 3×3 (more depth and parameters), CE, 96×96 (notebook 25, 2026-12-15)
 
 One change against 09: four extra depthwise-separable blocks with stride 1 (same channels in and out) on the small
@@ -2079,7 +2144,7 @@ Why it matters for the thesis:
   (+21 %, still internal SRAM); the model file is the same size (82.9 KB). PTQ keeps the accuracy (85.57 % INT8 on
   the PC and on the device, identical decisions on all 8,059 images). 85.6 % at 43 ms on a 240 MHz microcontroller,
   against 82.6 % at 23 ms (12b) and 93.1 % at 661 ms (teacher).
-* Caveats: one seed per run, except 28, which was repeated with seeds 26 and 27 (notebooks 30, 31): 0.8514 and 0.8527,
+* Caveats: one seed per run, except 28, which was repeated with seeds 26 and 27 (notebooks 30, 31): 0.8513 and 0.8527,
   so the recipe gives **85.3 % ± 0.26 pp** (three seeds, range 85.1–85.6 %). The seed-to-seed spread (largest pairwise
   difference 0.5 pp) is well below the gains this finding rests on (+2.08 pp for the architecture, +1.35 to +1.85 pp,
   +1.57 pp on average, for KD on top of it). The CE run 27 has a single seed; the control 35 (CE on the same stored views as the KD runs) lands at 0.8399 (= 27, p = 0.61), so the KD gain comes from the soft labels, not from the fixed views (+1.35 pp over 35, three seeds).
@@ -2103,7 +2168,7 @@ Independent observations support it (one seed each; test split, 8,059 images):
 | (c) The student's fit is capped at ~84 % whatever it learns from | Train accuracy at the best epoch: CE 0.832 (09); KD from the teacher 0.844 / 0.845 / 0.843 (12b, 13, 14: T and α changed); KD from the assistant 0.841 (20). Test: 0.817 → 0.824–0.830. The assistant reaches 0.881 (CE) and 0.912 (KD) on the same data |
 | (d) Copying *where* the teacher looks does not help either (added after notebook 22) | KD + attention transfer (22): the student's attention maps match the teacher's almost exactly (val cosine 0.96–0.98, 12b 0.72–0.90), yet test 0.8285 vs 0.8295 (p = 0.83) and train accuracy 0.839. The same on the stronger stride-1 student (33, after this table was written): maps at cosine 0.96–0.98 (28: 0.76–0.94), test 0.8548 vs 0.8563 for 28 (p = 0.71), +0.14 pp over the three-seed mean – so the null result of AT does not depend on capacity |
 | (e) Give the student more capacity and KD works better (added after notebook 28) | Block 2 at stride 1 (same 37 K parameters, 2.7× the computation): CE 0.8378 → KD 0.8563, +1.85 pp, 19 % of the gap to the teacher closed (09: +1.25 pp, 11 %); net KD transfer on teacher-right images −155 errors (09: −117) |
-| (f) Part of the ceiling is optimization, not capacity (added after notebook 38) | The same stride-1 architecture and 37 K parameters, started from FitNets hint-trained weights (first 7 blocks matched to MobileNetV2 96 features) and trained with plain CE: train accuracy 0.885 (random start 0.855–0.858), test 0.8615 vs 0.8399 (+2.16 pp, p = 2·10⁻⁷), = FitNets + KD (37, 0.8620). Hinton KD adds nothing on top of the hint start. So a better starting point raises the fit that the 37 K network reaches; the capacity limit stands for the 09 architecture (not re-tested with a hint start) |
+| (f) Part of the ceiling is optimization, not capacity (added after notebook 38) | The same stride-1 architecture and 37 K parameters, started from FitNets hint-trained weights (first 7 blocks matched to MobileNetV2 96 features) and trained with plain CE: train accuracy 0.885 (random start 0.855–0.858), test 0.8615 vs 0.8399 (+2.16 pp, p = 2·10⁻⁷), = FitNets + KD (37, 0.8620). Hinton KD adds nothing on top of the hint start. A second stage-1 training with a 1×1 regressor (39 → 40) gives train 0.884 and test 0.8657. So a better starting point raises the fit that the 37 K network reaches; the capacity limit stands for the 09 architecture (not re-tested with a hint start) |
 
 | Model | Deployed params | Train acc (best epoch) | Test acc, CE | Test acc, KD from the teacher | Test acc, KD from the assistant |
 |---|---:|---:|---:|---:|---:|
@@ -2137,7 +2202,8 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
 | Same stride-1 network (37,354 parameters), CE on the stored views | Start | Train acc (best epoch) | Val acc | Test acc | Epochs (best) |
 |---|---|---:|---:|---:|---:|
 | 35 | random (seed 25) | 0.855 | 0.849 | 0.8399 | 82 (62) |
-| 38 | FitNets stage-1 weights (notebook 36), rest seed 25 | **0.885** | **0.867** | **0.8615** | 84 (64) |
+| 38 | FitNets stage-1 weights (notebook 36, 3×3 regressor), rest seed 25 | **0.885** | 0.867 | 0.8615 | 84 (64) |
+| 40 (added 2026-12-20) | FitNets stage-1 weights (notebook 39, 1×1 regressor), rest seed 25 | 0.884 | **0.870** | **0.8657** | 91 (71) |
 | For reference: 28 (Hinton KD, random start) | random (seed 25) | 0.872 | 0.863 | 0.8563 | 148 (128) |
 
 * **Two different limits:** *capacity* is what the network can represent – if it were the limit, the only way forward
@@ -2252,13 +2318,14 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 (09) with block 2 at stride 1 (CE) @96 | Keras float32 | Colab T4 | 0.8378 | 0.8597 | 0.7840 | 0.8201 | 0.8859 | 0.9169 | 2979 / 486 / 3773 / 821 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD T=4 α=0.9 (val KD loss) @96 | Keras float32 | Colab T4 | **0.8563** | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | Same, trained longer (patience 40, notebook 29) @96 | Keras float32 | Colab T4 | 0.8559 | 0.8544 | 0.8371 | 0.8457 | 0.8727 | 0.9321 | 3181 / 542 / 3717 / 619 |
-| Same as 28, seed 26 (notebook 30) @96 | Keras float32 | Colab T4 | 0.8514 | 0.8449 | 0.8387 | 0.8418 | 0.8626 | 0.9274 | 3187 / 585 / 3674 / 613 |
+| Same as 28, seed 26 (notebook 30) @96 | Keras float32 | Colab T4 | 0.8513 | 0.8449 | 0.8387 | 0.8418 | 0.8626 | 0.9274 | 3187 / 585 / 3674 / 613 |
 | Same as 28, seed 27 (notebook 31) @96 | Keras float32 | Colab T4 | 0.8527 | 0.8538 | 0.8297 | 0.8416 | 0.8732 | 0.9282 | 3153 / 540 / 3719 / 647 |
 | 28 + attention transfer β 50 (notebook 33) @96 | Keras float32 | Colab T4 | 0.8548 | 0.8543 | 0.8345 | 0.8442 | 0.8730 | 0.9283 | 3171 / 541 / 3718 / 629 |
 | 27 on the stored views + attention transfer β 50, no KD (notebook 34) @96 | Keras float32 | Colab T4 | 0.8517 | 0.8569 | 0.8229 | 0.8396 | 0.8774 | 0.9268 | 3127 / 522 / 3737 / 673 |
 | 27 on the stored views (CE, α = 0 control, notebook 35) @96 | Keras float32 | Colab T4 | 0.8399 | 0.8511 | 0.8005 | 0.8251 | 0.8751 | 0.9184 | 3042 / 532 / 3727 / 758 |
 | FitNets stage 2 + Hinton KD (28 from the hint-trained weights, notebook 37) @96 | Keras float32 | Colab T4 | 0.8620 | 0.8630 | 0.8408 | 0.8518 | 0.8810 | 0.9372 | 3195 / 507 / 3752 / 605 |
 | FitNets stage 2 without KD (CE on the stored views from the hint-trained weights, notebook 38) @96 | Keras float32 | Colab T4 | 0.8615 | 0.8643 | 0.8379 | 0.8509 | 0.8826 | 0.9359 | 3184 / 500 / 3759 / 616 |
+| FitNets stage 2 without KD from the 1×1-regressor hint training (notebook 40) @96 | Keras float32 | Colab T4 | **0.8657** | 0.8830 | 0.8245 | 0.8527 | 0.9026 | 0.9328 | 3133 / 415 / 3844 / 667 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
@@ -2272,7 +2339,7 @@ EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
