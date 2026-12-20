@@ -2591,6 +2591,36 @@ internal SRAM, 83,440 B (tensor names only differ from 38).
   QAT (which brought nothing for 12b, whose PTQ loss was 0.3 pp) or per-layer range calibration are now worth
   testing, on 40 and 38. Until then, the best deployed EdgeDCNet is **38 (INT8 0.8602)**.
 
+**Where the INT8 error of the stride-1 students comes from – per-layer check (2026-12-20, 500 calibration images,
+not the test split).** Each Keras float activation (stem output and every `*_relu6`) was compared with the dequantized
+INT8 tensor of the same `.tflite` file (TFLite interpreter with all intermediate tensors kept). SQNR = 10·log10(signal
+power / error power), cumulative (each layer includes the error of the layers before it); "levels" = per-channel
+99.9th percentile of the float activation divided by the tensor's int8 step.
+
+| SQNR (dB) | stem | b2_pw | b4_pw | b5_pw | b6_pw | b7_pw | b8_dw | b8_pw | b9_dw | b9_pw | logit gap |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 27 (CE) | 31.0 | 21.9 | 20.6 | 18.7 | 19.7 | 18.9 | 19.2 | 18.8 | 18.1 | 15.0 | 19.5 |
+| 28 (KD) | 29.1 | 21.1 | 22.7 | 19.0 | 20.3 | 19.2 | 19.2 | 18.7 | 17.9 | 16.4 | 20.3 |
+| 38 (FitNets 3×3) | 28.9 | 22.6 | 21.3 | 19.2 | 21.0 | 16.8 | 14.5 | 13.7 | 12.9 | 10.5 | 14.2 |
+| 40 (FitNets 1×1) | 29.5 | 23.3 | 23.6 | 18.5 | 20.5 | 17.8 | 14.0 | 13.3 | 11.9 | 9.6 | 14.2 |
+
+Logit-gap shift (INT8 − float) on these calibration images: 27 −0.21, 28 −0.19, 38 −0.50, 40 −0.33 (on test −0.20,
+−0.21, −0.46, −0.35: the calibration set predicts the shift well).
+
+* **The hypothesis "wider or uneven activation ranges" is rejected.** ReLU6 caps every activation at 6, so every
+  tensor has nearly the same int8 step (6/255); the median channel uses 60–250 of the 255 levels and no channel uses
+  fewer than 16 (except 8–25 % of the stem channels, in all four models); no dead channels. The weights (per-channel
+  int8) of the hint-trained blocks use somewhat fewer levels in the FitNets models (typical |q| ≈ 30 vs 45), but
+  exactly those early blocks quantize as well as in 27/28 (SQNR 19–28 dB).
+* **The error grows in the last blocks:** up to `b6` the four models are equal; from `b7_pw` (the end of the hint-trained
+  part) the FitNets students lose ~3–5 dB more per stage (`b8_dw` 14 vs 19 dB, `b9_pw` 10 vs 15–16 dB), so their late
+  layers – trained from scratch in stage 2 on top of the hint-trained features – amplify the rounding noise. The
+  output error is ~6 dB larger (about 2× in amplitude), with a systematic part (the shift towards "no person").
+* **Consequence:** a different calibration of the ranges cannot fix this (the ranges are already fixed by ReLU6 and
+  well used); QAT, which trains the network under the same rounding noise, is the matching remedy → notebooks 43
+  (QAT of 40) and 44 (QAT of 38). A cheaper partial fix would be a bias correction of the logit gap estimated on the
+  calibration set (it removes the shift, not the noise).
+
 ## ESP32-S3 measurements
 
 Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
