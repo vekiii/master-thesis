@@ -2333,6 +2333,8 @@ in the training notebook (not a deployable file).
 | EdgeDCNet9 with block 2 at stride 1 (27, CE) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8348 | 0.8765 | 0.7563 | 0.8120 | 0.9049 | 0.9152 | 2874 / 405 / 3854 / 926 |
 | FitNets stage 2 without KD (38) @96 | INT8 PTQ `.tflite` | PC | 0.8602 | 0.8958 | 0.7961 | 0.8430 | 0.9174 | 0.9313 | 3025 / 352 / 3907 / 775 |
 | FitNets stage 2 without KD (38) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8602 | 0.8958 | 0.7961 | 0.8430 | 0.9174 | 0.9313 | 3025 / 352 / 3907 / 775 |
+| FitNets 1×1 regressor, stage 2 without KD (40) @96 | INT8 PTQ `.tflite` | PC | 0.8547 | 0.8918 | 0.7874 | 0.8363 | 0.9148 | 0.9267 | 2992 / 363 / 3896 / 808 |
+| FitNets 1×1 regressor, stage 2 without KD (40) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8547 | 0.8918 | 0.7874 | 0.8363 | 0.9148 | 0.9267 | 2992 / 363 / 3896 / 808 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
@@ -2426,6 +2428,7 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
 | 28 (block 2 stride 1 + KD) | 0.8557 | 149 / 48 | −0.21 | 0.40 | 0.074 | −9.6 … 20.0 |
 | 27 (block 2 stride 1, CE) | 0.8348 | 221 / 35 | −0.20 | 0.28 | 0.060 | −6.5 … 15.2 |
 | 38 (FitNets stage 2, no KD) | 0.8602 | 359 / 52 | −0.46 | 0.64 | 0.075 | −8.1 … 17.7 |
+| 40 (FitNets 1×1, no KD) | 0.8547 | 304 / 111 | −0.35 | 0.65 | 0.075 | −8.1 … 16.5 |
 
 **Analysis.**
 
@@ -2483,6 +2486,7 @@ internal resolution on the device is 1.83× the latency and +21 % arena, the Fla
 | 27 (CE) | 80,704 | 96.60 % | 0.8378 | 0.8348 | −0.30 pp; 256 flips (140 lost, 116 gained) | 0.15 | 0.784 → 0.756 | 0.886 → 0.905 |
 | 28 (KD) | 82,936 | 97.3 % | 0.8563 | 0.8557 | −0.06 pp; 197 flips (101 lost, 96 gained) | 0.78 | 0.839 → 0.825 | 0.872 → 0.883 |
 | 38 (FitNets, no KD) | 82,936 | 94.73 % | 0.8615 | **0.8602** | −0.14 pp; 411 flips (211 lost, 200 gained) | 0.62 | 0.838 → **0.796** | 0.883 → **0.917** |
+| 40 (FitNets 1×1, no KD; added 2026-12-20) | 83,440 | 94.53 % | **0.8657** | 0.8547 | **−1.10 pp; 415 flips (252 lost, 163 gained)** | **1·10⁻⁵** | 0.825 → 0.787 | 0.903 → 0.915 |
 
 ESP32-S3 (ESP-NN): both reproduce the PC decisions on all 8,059 images (27: 8,052 identical outputs, 38: 8,045, the
 rest within 1 LSB); latency 42.79 ms (bench) and arena 103,308 B in internal SRAM, both identical to 28 (same graph).
@@ -2505,6 +2509,21 @@ models were saved from a trainer wrapper); the weights and the graph are the sam
   so some activation ranges are wider and the 8-bit steps coarser. Remedies if the recall matters: a decision threshold
   corrected for the shift (estimated on the calibration set, not on test), per-layer range inspection, or QAT for 38.
 
+**40 (FitNets, 1×1 regressor), PTQ INT8 and ESP32-S3 (2026-12-20).** Same conversion; ESP32-S3 (ESP-NN) reproduces
+the PC decisions on all 8,059 images (8,046 identical outputs, the rest within 1 LSB), 42.81 ms, arena 103,308 B in
+internal SRAM, 83,440 B (tensor names only differ from 38).
+
+* **The first model that loses significantly in PTQ: 0.8657 → 0.8547 (−1.10 pp, 252 lost / 163 gained, McNemar
+  p = 1·10⁻⁵).** In INT8, 40 is below 38 (0.8602, p = 0.14) and equal to 28 (0.8557, p = 0.82): the float advantage of
+  the 1×1 regressor disappears after quantization.
+* Two parts: the systematic shift towards "no person" seen in 27/28/38 (mean logit-gap shift −0.35, flips 304 / 111,
+  recall 0.825 → 0.787), **and** more noise than in any other student (logit correlation 0.984; 38 0.988, 27/28 0.996).
+  Both FitNets students are the least robust to 8-bit rounding, consistent with the hypothesis that
+  the hint-trained layers carry wider or more uneven activation ranges (not yet checked per layer).
+* **Consequence:** for the FitNets students the float gain is only fully kept if the quantization error is reduced –
+  QAT (which brought nothing for 12b, whose PTQ loss was 0.3 pp) or per-layer range calibration are now worth
+  testing, on 40 and 38. Until then, the best deployed EdgeDCNet is **38 (INT8 0.8602)**.
+
 ## ESP32-S3 measurements
 
 Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
@@ -2521,6 +2540,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | **28 (block 2 stride 1 + KD) @96** | INT8 | ESP-NN | **0.8557** | 8059 / 8059 | 8021 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
 | 27 (block 2 stride 1, CE) @96 | INT8 | ESP-NN | 0.8348 | 8059 / 8059 | 8052 / 8059 (max 1 LSB) | 42.79 ms | 43.36 ms | 103,308 B | internal SRAM | 80,704 B |
 | **38 (FitNets stage 2, no KD) @96** | INT8 | ESP-NN | **0.8602** | 8059 / 8059 | 8045 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
+| 40 (FitNets 1×1, no KD) @96 | INT8 | ESP-NN | 0.8547 | 8059 / 8059 | 8046 / 8059 (max 1 LSB) | 42.81 ms | 43.38 ms | 103,308 B | internal SRAM | 83,440 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 | 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
 | 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
@@ -2604,6 +2624,7 @@ Flash = size of the `.tflite` model.
 | 27 (block 2 stride 1, CE) | INT8, ESP-NN | 0.8348 | 42.79 ms | 103,308 B | internal SRAM | 80,704 B |
 | 28 (27 + Hinton KD) | INT8, ESP-NN | 0.8557 | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
 | 38 (27 + FitNets start, no KD) | INT8, ESP-NN | **0.8602** | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
+| 40 (27 + FitNets start with a 1×1 regressor, no KD; float 0.8657) | INT8, ESP-NN | 0.8547 | 42.81 ms | 103,308 B | internal SRAM | 83,440 B |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |
