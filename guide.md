@@ -88,6 +88,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 38 `38_train_edgedcnet9_b2s1_fitnets_views_ce` | T4 GPU, ~1.5–2.5 h | 36, 12b, push | FitNets stage 2 + CE on the stored views (run `..._b2s1_fitnets_views_96_seed25`) |
 | 39 `39_train_edgedcnet9_b2s1_fitnets1x1_hint` | T4 GPU, ~1.5–2 h | 11, 23, push | FitNets stage 1 with a 1×1 regressor → `models/student/..._b2s1_fitnets1x1_hint_96_seed25.weights.h5`; **run before 40** |
 | 40 `40_train_edgedcnet9_b2s1_fitnets1x1_views_ce` | T4 GPU, ~1–2 h | 39, 12b, push | FitNets stage 2 + CE on the stored views from 39 (run `..._b2s1_fitnets1x1_views_96_seed25`); compare with 38 |
+| 41 `41_train_edgedcnet9_fitnets1x1_hint` | T4 GPU, ~1.5–2 h | 11, 23, push | FitNets stage 1 on the 09 architecture (1×1 regressor, guided `b5_pw_relu6`) → `models/student/edgedcnet9_bn_rlr_stem8pad_ch128_fitnets1x1_hint_96_seed25.weights.h5`; **run before 42**; independent of 39/40 |
+| 42 `42_train_edgedcnet9_fitnets1x1_views_ce` | T4 GPU, ~1–2 h | 41, 12b, push | FitNets stage 2 + CE on the stored views on 09 (run `edgedcnet9_bn_rlr_stem8pad_ch128_fitnets1x1_views_96_seed25`); compare with 09 and 12b |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
