@@ -2402,6 +2402,10 @@ in the training notebook (not a deployable file).
 | FitNets stage 2 without KD (38) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8602 | 0.8958 | 0.7961 | 0.8430 | 0.9174 | 0.9313 | 3025 / 352 / 3907 / 775 |
 | FitNets 1×1 regressor, stage 2 without KD (40) @96 | INT8 PTQ `.tflite` | PC | 0.8547 | 0.8918 | 0.7874 | 0.8363 | 0.9148 | 0.9267 | 2992 / 363 / 3896 / 808 |
 | FitNets 1×1 regressor, stage 2 without KD (40) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8547 | 0.8918 | 0.7874 | 0.8363 | 0.9148 | 0.9267 | 2992 / 363 / 3896 / 808 |
+| 40 + QAT (notebook 43) @96 | INT8 QAT `.tflite` | PC | **0.8643** | 0.8857 | 0.8176 | 0.8503 | 0.9058 | 0.9316 | 3107 / 401 / 3858 / 693 |
+| 40 + QAT (notebook 43) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8641** | 0.8857 | 0.8174 | 0.8502 | 0.9058 | 0.9316 | 3106 / 401 / 3858 / 694 |
+| 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | PC | 0.8602 | 0.8909 | 0.8016 | 0.8439 | 0.9124 | 0.9338 | 3046 / 373 / 3886 / 754 |
+| 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8603 | 0.8912 | 0.8016 | 0.8440 | 0.9127 | 0.9338 | 3046 / 372 / 3887 / 754 |
 
 Validation split (11,523 images), Keras float32 EdgeDCNet9 original: accuracy 0.7637, F1 0.7484, ROC AUC 0.8435;
 EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits + BN: accuracy 0.7990, F1 0.7811,
@@ -2621,6 +2625,47 @@ Logit-gap shift (INT8 − float) on these calibration images: 27 −0.21, 28 −
   (QAT of 40) and 44 (QAT of 38). A cheaper partial fix would be a bias correction of the logit gap estimated on the
   calibration set (it removes the shift, not the noise).
 
+**QAT of 40 and 38 (notebooks 43, 44, 2026-12-20) – training finished, INT8 files not yet evaluated.** Recipe of 24
+with each model's own loss (CE on the stored views), Adam 1e-4, LR plateau 4, ES 10, not deterministic, TF 2.22.
+43 (QAT of 40): 22 epochs (best 12), 21 min; 44 (QAT of 38): 23 epochs (best 13), 20 min. INT8 `.tflite` written by the
+notebooks (43: 87,320 B, 44: 86,824 B), no float tensors, the same executed ops as the PTQ files; QAT Keras vs INT8
+`.tflite` on the calibration images: 99.1 % (43) and 98.7 % (44) equal decisions (PTQ files vs float: 94.5 % / 94.7 %).
+Test of the QAT Keras models (fake quantization computed in float32 – an estimate; for 24 the INT8 file was 0.29 pp
+below its QAT Keras model):
+
+| | Float | PTQ INT8 (PC = ESP32-S3) | QAT Keras (fake quant) | QAT Keras vs float | Logit-gap shift vs float |
+|---|---:|---:|---:|---|---:|
+| 40 → 43 | 0.8657 | 0.8547 | **0.8650** | −0.07 pp, p = 0.77 | −0.06 (PTQ −0.35) |
+| 38 → 44 | 0.8615 | 0.8602 | 0.8583 | −0.32 pp, p = 0.22 | −0.45 (PTQ −0.46) |
+
+Preliminary: for 40, QAT removes both the shift and the extra noise (logit correlation with float 0.992; QAT Keras vs
+PTQ INT8 +1.03 pp, p = 3·10⁻⁵); for 38 it does not remove the shift (recall 0.838 → 0.799, as PTQ). Final numbers
+come from `eval_tflite.py` on the INT8 files.
+
+**Final: the QAT INT8 files on the PC and on the ESP32-S3 (2026-12-22).**
+
+| | Float | PTQ INT8 | **QAT INT8 (PC)** | QAT INT8 (ESP32-S3) | QAT INT8 vs float | QAT vs PTQ INT8 | Logit-gap shift vs float | Logit corr. |
+|---|---:|---:|---:|---:|---|---|---:|---:|
+| 40 → 43 | 0.8657 | 0.8547 | **0.8643** | 0.8641 | −0.14 pp, p = 0.51 | **+0.96 pp, 238 / 161, p = 1·10⁻⁴** | −0.07 (PTQ −0.35) | 0.992 (PTQ 0.984) |
+| 38 → 44 | 0.8615 | 0.8602 | 0.8602 | 0.8603 | −0.14 pp, p = 0.63 | 0.00 pp, 196 / 196, p = 1.0 | −0.46 (PTQ −0.46) | 0.987 (PTQ 0.988) |
+
+ESP32-S3 (ESP-NN): same decision as the PC on 8,058 of 8,059 images (one output tie resolved differently, as for 12b),
+8,049 identical outputs, the rest within 1 LSB; 42.86 ms (bench), arena 103,276 B in internal SRAM (PTQ 103,308 B),
+87,320 B (43) and 86,824 B (44).
+
+* **For 40, QAT recovers the PTQ loss: INT8 0.8643, only −0.14 pp below its float model (p = 0.51), +0.96 pp above PTQ
+  (p = 1·10⁻⁴).** The shift towards "no person" disappears (−0.07 instead of −0.35) and the noise drops to the level of
+  27/28 (mean |Δ gap| 0.44 vs 0.65); per person-size group the QAT model matches its float model (< 2 %: 0.579 = float,
+  PTQ 0.500). **43 is the most accurate EdgeDCNet on the device: 0.8641 on the ESP32-S3**, +0.39 pp over 38 PTQ (0.8602,
+  p = 0.27) and +0.86 pp over 28 (0.8557, p = 0.026), at the same 42.9 ms and 103 KB arena.
+* **For 38, QAT changes nothing:** INT8 0.8602 = PTQ, the same shift (−0.46) and noise; only the operating point moves
+  slightly (< 2 % persons 0.558 vs PTQ 0.531). Why QAT removes the shift for one FitNets student and not for the other
+  is not explained (one non-deterministic run each; the shift is already present in the 44 QAT Keras model, so the
+  fake-quantization training settled on it).
+* **QAT conclusion for the thesis:** QAT is not needed where PTQ is already lossless (12b, 24: no gain), but it is the
+  remedy where PTQ loses accuracy (40: −1.10 pp → −0.14 pp); the per-layer check predicted this (the error came from
+  the network's sensitivity, not from the ranges). It still does not work every time (38/44).
+
 ## ESP32-S3 measurements
 
 Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
@@ -2638,6 +2683,8 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | 27 (block 2 stride 1, CE) @96 | INT8 | ESP-NN | 0.8348 | 8059 / 8059 | 8052 / 8059 (max 1 LSB) | 42.79 ms | 43.36 ms | 103,308 B | internal SRAM | 80,704 B |
 | **38 (FitNets stage 2, no KD) @96** | INT8 | ESP-NN | **0.8602** | 8059 / 8059 | 8045 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
 | 40 (FitNets 1×1, no KD) @96 | INT8 | ESP-NN | 0.8547 | 8059 / 8059 | 8046 / 8059 (max 1 LSB) | 42.81 ms | 43.38 ms | 103,308 B | internal SRAM | 83,440 B |
+| **43 (40 + QAT) @96** | INT8 QAT | ESP-NN | **0.8641** | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | **42.86 ms** | 43.39 ms | **103,276 B** | internal SRAM | 87,320 B |
+| 44 (38 + QAT) @96 | INT8 QAT | ESP-NN | 0.8603 | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | 42.86 ms | 43.39 ms | 103,276 B | internal SRAM | 86,824 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 | 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
 | 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
@@ -2722,6 +2769,7 @@ Flash = size of the `.tflite` model.
 | 28 (27 + Hinton KD) | INT8, ESP-NN | 0.8557 | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
 | 38 (27 + FitNets start, no KD) | INT8, ESP-NN | **0.8602** | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
 | 40 (27 + FitNets start with a 1×1 regressor, no KD; float 0.8657) | INT8, ESP-NN | 0.8547 | 42.81 ms | 103,308 B | internal SRAM | 83,440 B |
+| **43 = 40 + QAT** | INT8 (QAT), ESP-NN | **0.8641** | 42.86 ms | 103,276 B | internal SRAM | 87,320 B |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |

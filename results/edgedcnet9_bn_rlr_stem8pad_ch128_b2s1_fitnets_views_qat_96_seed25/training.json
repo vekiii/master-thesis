@@ -1,0 +1,234 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_qat_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student, FitNets 3x3 regressor start, CE on the stored views (notebook 38) + QAT INT8",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_96_seed25",
+    "qat": {
+      "tool": "tensorflow-model-optimization quantize_model, default 8-bit scheme",
+      "rescaling": "output-only quantize config (quant.OutputQuantizeConfig)",
+      "weights": "int8 per channel",
+      "activations": "int8, moving-average ranges",
+      "init": "trained notebook 38 weights"
+    },
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "trained edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_96_seed25",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_qat_96_seed25.qat.weights.h5",
+    "int8_tflite": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_qat_96_seed25_int8.tflite"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.0001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 4,
+      "min_lr": 1e-06
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE with the true labels on the stored views (alpha = 0, as the base model)",
+    "kd": {
+      "type": "none (alpha = 0: CE with the true labels)",
+      "temperature": 4.0,
+      "alpha": 0.0,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator"
+    },
+    "note": "test_outputs_float32.csv and metrics_float32 = the QAT Keras model (fake quantization in float32)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 10,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) on the clean val images, teacher logits of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": false
+  },
+  "training": {
+    "epochs_run": 23,
+    "best_epoch": 13,
+    "best_val_loss": 0.31724,
+    "best_val_acc": 0.86045,
+    "best_val_ce": 0.31724,
+    "mean_epoch_time_s": 52.5,
+    "total_train_time_min": 20.1,
+    "lr_at_best_epoch": 4.999999873689376e-05,
+    "final_lr": 1.249999968422344e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 8,
+        "lr": 4.999999873689376e-05
+      },
+      {
+        "after_epoch": 17,
+        "lr": 2.499999936844688e-05
+      },
+      {
+        "after_epoch": 21,
+        "lr": 1.249999968422344e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.86141,
+      "precision": 0.88841,
+      "recall": 0.81296,
+      "f1": 0.84901,
+      "specificity": 0.906,
+      "balanced_accuracy": 0.85948,
+      "confusion": {
+        "tp": 4490,
+        "fp": 564,
+        "tn": 5436,
+        "fn": 1033
+      },
+      "roc_auc": 0.93843
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.8583,
+      "precision": 0.88882,
+      "recall": 0.79947,
+      "f1": 0.84178,
+      "specificity": 0.91078,
+      "balanced_accuracy": 0.85513,
+      "confusion": {
+        "tp": 3038,
+        "fp": 380,
+        "tn": 3879,
+        "fn": 762
+      },
+      "roc_auc": 0.93373
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.86141,
+      "mean_confidence": 0.88914,
+      "ece": 0.02773,
+      "nll": 0.31724
+    },
+    "test": {
+      "accuracy": 0.8583,
+      "mean_confidence": 0.8884,
+      "ece": 0.0301,
+      "nll": 0.326
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.8815,
+    "student_right_teacher_wrong": 173,
+    "student_wrong_teacher_right": 782
+  },
+  "int8_tflite": {
+    "source": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_qat_96_seed25.qat.weights.h5",
+    "tflite": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_qat_96_seed25_int8.tflite",
+    "format": "int8 (QAT)",
+    "bytes": 86824,
+    "params_deployed": 37354,
+    "output": "logits",
+    "io": {
+      "input_shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "input_dtype": "int8",
+      "input_scale": 1.0,
+      "input_zero_point": -128,
+      "output_shape": [
+        1,
+        2
+      ],
+      "output_dtype": "int8",
+      "output_scale": 0.05736999213695526,
+      "output_zero_point": -29
+    },
+    "ops": [
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "DEQUANTIZE",
+      "FULLY_CONNECTED",
+      "MUL",
+      "PAD",
+      "QUANTIZE",
+      "REDUCE_MAX"
+    ],
+    "float_tensors": 0,
+    "convert_time_s": 38.4,
+    "calib_check": {
+      "images": 1500,
+      "decision_agreement": 0.9873,
+      "max_abs_p_person_diff": 0.139616,
+      "mean_abs_p_person_diff": 0.010459
+    }
+  },
+  "base_float_val_check": {
+    "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_96_seed25",
+    "val_accuracy": 0.86653
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "388c7b4 Add notebook for quantization-aware training of FitNets model and update results documentation"
+  },
+  "session_time_s": 1589
+}
