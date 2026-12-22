@@ -1,7 +1,7 @@
 # vww_bench – TFLM benchmark firmware for the ESP32-S3
 
 Runs an INT8 or FP32 `.tflite` with TensorFlow Lite Micro (`espressif/esp-tflite-micro`, ESP-NN kernels) and
-measures it (firmware "vww_bench 3"). The board always receives raw uint8 pixels; for an INT8 model it quantizes them
+measures it (firmware "vww_bench 4"; 4 adds `PROFILE n`, per-operator times). The board always receives raw uint8 pixels; for an INT8 model it quantizes them
 with a 256-entry table, for an FP32 model it converts them to float32 (the models scale inside). ESP-NN accelerates
 int8 only, so FP32 models run on the TFLM reference float kernels in both builds.
 The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud) with `scripts/mcu_run.py`.
@@ -13,6 +13,10 @@ The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud)
   `arena_used_bytes` is reported by the interpreter after `AllocateTensors`.
 * **Latency:** `esp_timer` around `Invoke()` only (no input transfer); `BENCH n` = one warm-up Invoke, then
   the mean / min / max / std of `n` consecutive Invokes.
+* **Per-operator profile (vww_bench 4):** `PROFILE n` rebuilds the interpreter on the same arena with a profiler
+  (TFLM opens one event per operator), runs one warm-up and n Invokes and returns the mean time of every operator in
+  graph order; then the interpreter is rebuilt without the profiler, so `BENCH` and `RUN` are unaffected
+  (`scripts/mcu_run.py <model> --profile 20`, `scripts/latency_sweep.py profile`).
 * **Two builds:** `build/` with ESP-NN optimized kernels, `build_ref/` with the TFLM portable reference
   kernels (`CONFIG_ESP_TFLITE_MICRO_USE_ESP_NN=n`). Everything else is identical: 240 MHz, QIO flash 80 MHz,
   octal PSRAM 80 MHz, 32 KB I-cache, 64 KB D-cache (64 B lines), `-O2`, no task watchdog, logs at WARN.

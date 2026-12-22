@@ -19,6 +19,11 @@
 //                            <out i> = raw output values: integers (INT8 model) or floats %.9g (FP32). | @ERR ...
 //   BENCH <n>                -> one warm-up Invoke, then n timed Invokes on the current input tensor
 //                            -> @BENCH <n> <mean_us> <min_us> <max_us> <std_us>
+//   PROFILE <n>              -> per-operator times: the interpreter is rebuilt on the same arena with a profiler,
+//                            one warm-up Invoke, then n Invokes; one line per operator (graph order)
+//                            -> @OP <index> <op name> <mean_us>   ...   then @PROF <n> <ops> <sum_of_ops_us>
+//                            <invoke_mean_us>; afterwards the interpreter is rebuilt without the profiler, so
+//                            BENCH / RUN timings are not affected (the profiler itself costs ~1 us per operator).
 //   RESET                    -> restarts the chip
 // After boot: @READY {json} (same content as INFO).
 #include <cinttypes>
@@ -41,11 +46,12 @@
 #include "sdkconfig.h"
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
+#include "tensorflow/lite/micro/micro_profiler_interface.h"
 #include "tensorflow/lite/micro/schema/schema_generated.h"
 
 namespace {
 
-constexpr const char* kFirmware = "vww_bench 3";   // 3: FP32 models (float32 input/output)
+constexpr const char* kFirmware = "vww_bench 4";   // 3: FP32 models (float32 input/output); 4: PROFILE
 constexpr uart_port_t kUart = UART_NUM_0;
 constexpr uint32_t kMagic = 0x4D575756;            // "VWWM" (little-endian)
 constexpr size_t kInternalReserve = 24 * 1024;     // internal RAM left free when the arena goes there
@@ -82,6 +88,34 @@ const char* g_arena_loc = "none";
 int8_t g_lut[256];        // uint8 pixel -> quantized input value (built after AllocateTensors; INT8 models)
 
 char g_buf[1024];
+
+// Per-operator timer for PROFILE: TFLM opens one event per operator during Invoke (tag = operator name).
+class OpTimer : public tflite::MicroProfilerInterface {
+ public:
+  static constexpr int kMaxOps = 256;
+  void Clear() { ops_ = 0; next_ = 0; for (int i = 0; i < kMaxOps; i++) sum_us_[i] = 0; }
+  void StartInvoke() { next_ = 0; }
+  uint32_t BeginEvent(const char* tag) override {
+    int i = next_++;
+    if (i < kMaxOps) { tag_[i] = tag; t0_[i] = esp_timer_get_time(); }
+    return static_cast<uint32_t>(i);
+  }
+  void EndEvent(uint32_t h) override {
+    if (h >= kMaxOps) return;
+    sum_us_[h] += static_cast<double>(esp_timer_get_time() - t0_[h]);
+    if (static_cast<int>(h) + 1 > ops_) ops_ = static_cast<int>(h) + 1;
+  }
+  int ops() const { return ops_; }
+  const char* tag(int i) const { return tag_[i]; }
+  double sum_us(int i) const { return sum_us_[i]; }
+
+ private:
+  const char* tag_[kMaxOps] = {};
+  int64_t t0_[kMaxOps] = {};
+  double sum_us_[kMaxOps] = {};
+  int ops_ = 0, next_ = 0;
+};
+OpTimer g_prof;
 
 void reply(const char* fmt, ...) {
   va_list ap;
@@ -350,6 +384,40 @@ void cmd_bench(const char* line) {
   reply("@BENCH %d %.1f %" PRId64 " %" PRId64 " %.1f", n, mean, mn, mx, var > 0 ? std::sqrt(var) : 0.0);
 }
 
+// Rebuilds the interpreter on the current arena, with or without the profiler (same model, same arena).
+bool rebuild_interpreter(tflite::MicroProfilerInterface* profiler) {
+  if (g_interp) { g_interp->~MicroInterpreter(); g_interp = nullptr; }
+  g_interp = new (g_interp_mem) tflite::MicroInterpreter(tflite::GetModel(g_model_data), *g_resolver, g_arena,
+                                                         g_arena_size, nullptr, profiler);
+  return g_interp->AllocateTensors() == kTfLiteOk;
+}
+
+void cmd_profile(const char* line) {
+  int n = 0;
+  if (sscanf(line, "PROFILE %d", &n) != 1 || n < 1) { reply("@ERR bad PROFILE syntax"); return; }
+  if (!g_interp || !g_arena) { reply("@ERR no interpreter"); return; }
+  if (!rebuild_interpreter(&g_prof)) { reply("@ERR AllocateTensors with profiler failed"); rebuild_interpreter(nullptr); return; }
+  g_prof.StartInvoke();
+  bool ok = g_interp->Invoke() == kTfLiteOk;                  // warm-up
+  g_prof.Clear();
+  double total = 0;
+  for (int i = 0; ok && i < n; i++) {
+    g_prof.StartInvoke();
+    int64_t t0 = esp_timer_get_time();
+    ok = g_interp->Invoke() == kTfLiteOk;
+    total += static_cast<double>(esp_timer_get_time() - t0);
+  }
+  if (!ok) { reply("@ERR invoke failed"); rebuild_interpreter(nullptr); return; }
+  double sum_ops = 0;
+  for (int i = 0; i < g_prof.ops(); i++) {
+    double us = g_prof.sum_us(i) / n;
+    sum_ops += us;
+    reply("@OP %d %s %.1f", i, g_prof.tag(i) ? g_prof.tag(i) : "?", us);
+  }
+  reply("@PROF %d %d %.1f %.1f", n, g_prof.ops(), sum_ops, total / n);
+  if (!rebuild_interpreter(nullptr)) reply("@ERR rebuild without profiler failed");
+}
+
 }  // namespace
 
 extern "C" void app_main(void) {
@@ -378,6 +446,8 @@ extern "C" void app_main(void) {
       cmd_run(line);
     } else if (!strncmp(line, "BENCH ", 6)) {
       cmd_bench(line);
+    } else if (!strncmp(line, "PROFILE ", 8)) {
+      cmd_profile(line);
     } else if (!strcmp(line, "RESET")) {
       reply("@BYE");
       esp_restart();

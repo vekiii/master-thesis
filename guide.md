@@ -167,6 +167,7 @@ cd ..
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite" --limit 50       # smoke test: nothing is saved
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite"                  # full test -> results/<run>/int8_mcu_espnn.json
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite" --bench-only     # latency and RAM only
+& $py scripts/mcu_run.py "$students/<run>_int8.tflite" --profile 20     # per-operator times (firmware vww_bench 4+)
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite" --arena psram    # force the arena into PSRAM (auto|internal|psram)
 ```
 
@@ -184,6 +185,7 @@ To restore the professor's original firmware: `esptool write-flash 0 "D:\New fol
 & $py scripts/latency_sweep.py build            # 42 variants -> INT8 .tflite in <cache>/latency_sweep/ (~5–10 min)
 & $py scripts/latency_sweep.py bench            # each variant on the board: latency (50 Invokes) + arena (~15 min)
 & $py scripts/latency_sweep.py report           # table: saved ms per layer width, ms per kMAC, additivity check
+& $py scripts/latency_sweep.py profile          # per-operator times of base, ref_09, base_samepad (vww_bench 4+)
 ```
 
 Latency and arena depend only on the network's shape, so the variants are untrained (random weights, BN statistics
@@ -192,6 +194,9 @@ from calibration images). Variants: `base` (architecture of 27/28/38/40), one un
 measured (resume after an interruption; `--redo` to measure again, `--only a,b` for a subset) and writes
 `results/latency_sweep/latency_<espnn|ref>.csv` after every variant. Sanity checks: `base` ≈ 42.8 ms and `ref_09` ≈
 23.4 ms (the trained models of the same shapes). Run with the ESP-NN firmware on the board.
+Second round (`all_half8`, `late_half8`, `no_b1/3/5/7/9`, `base_samepad`, `ref_09_samepad`): `build` makes only the
+variants not built yet; `bench` measures only the ones not measured yet. `profile` needs the firmware "vww_bench 4"
+(`& $py scripts/mcu_run.py --flash-firmware espnn` after the build of 2026-12-22).
 
 ## 9. Order for a new model
 

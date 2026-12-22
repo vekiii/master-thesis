@@ -4,6 +4,8 @@
   python scripts/mcu_run.py <model.tflite> --limit 50          smoke test (not recorded)
   python scripts/mcu_run.py <model.tflite>                     full test split (recorded in results/)
   python scripts/mcu_run.py <model.tflite> --bench-only        latency/RAM only (one image + timed Invokes)
+  python scripts/mcu_run.py <model.tflite> --profile 20         per-operator times (firmware vww_bench 4+), saved as
+                                                                results/<run>/<artifact>_mcu_<variant>_profile.json
 
 The model is written to the "model" flash partition only if the board does not already hold it (CRC check).
 Every test image is sent as raw uint8 pixels; the board quantizes them with the same table as the PC
@@ -121,6 +123,35 @@ class Board:
         return {'n': int(n), 'mean_us': float(mean), 'min_us': int(mn), 'max_us': int(mx), 'std_us': float(std)}
 
 
+def profile(board, n, timeout=300):
+    """PROFILE n (firmware vww_bench 4+): mean time per operator in graph order. Returns (ops, summary) with ops a
+    list of {'index', 'op', 'us'} and summary {'n', 'ops', 'sum_ops_us', 'invoke_us'}."""
+    board.ser.write(f'PROFILE {n}\n'.encode())
+    ops = []
+    while True:
+        tag, rest = board.read_reply(timeout)
+        if tag == 'OP':
+            i, op, us = rest.split()
+            ops.append({'index': int(i), 'op': op, 'us': float(us)})
+        elif tag == 'PROF':
+            n_, k, sum_ops, inv = rest.split()
+            return ops, {'n': int(n_), 'ops': int(k), 'sum_ops_us': float(sum_ops), 'invoke_us': float(inv)}
+        elif tag == 'ERR':
+            raise RuntimeError(f'PROFILE failed: {rest}')
+
+
+def op_layers(interp):
+    """Name of each operator of a .tflite (graph order) from its first output tensor: the Keras layer name when the
+    tensor name contains one (e.g. 'b3_pw_relu6'), else the raw tensor name."""
+    det = {t['index']: t['name'] for t in interp.get_tensor_details()}
+    names = []
+    for op in interp._get_ops_details():
+        t = det.get(op['outputs'][0], '?').split(';')[0]
+        parts = t.split('/')
+        names.append(parts[1] if len(parts) > 1 else t)
+    return names
+
+
 def ensure_model(port, path):
     """Opens the board and makes sure it runs this .tflite (writes it if the CRC differs). Returns (board, info)."""
     buf = Path(path).read_bytes()
@@ -172,6 +203,7 @@ def main():
     ap.add_argument('--bench', type=int, default=50, help='timed consecutive Invokes for the latency (default 50)')
     ap.add_argument('--bench-only', action='store_true')
     ap.add_argument('--arena', choices=['auto', 'internal', 'psram'], default='auto')
+    ap.add_argument('--profile', type=int, default=0, help='per-operator times over N Invokes (no test images)')
     args = ap.parse_args()
 
     if args.flash_firmware:
@@ -209,6 +241,29 @@ def main():
     if not fp32:
         assert abs(info['input']['scale'] - io['input_scale']) < 1e-6 and \
             info['input']['zero_point'] == io['input_zero_point']
+
+    if args.profile:
+        ops, summ = profile(board, args.profile)
+        board.close()
+        names = op_layers(interp)
+        for o in ops:
+            o['layer'] = names[o['index']] if o['index'] < len(names) else '?'
+        print(f'{"#":>3} {"operator":<18} {"layer":<22} {"us":>9} {"share":>6}')
+        for o in ops:
+            print(f'{o["index"]:>3} {o["op"]:<18} {o["layer"]:<22} {o["us"]:9.1f} {100 * o["us"] / summ["sum_ops_us"]:5.1f}%')
+        by_op = {}
+        for o in ops:
+            by_op[o['op']] = by_op.get(o['op'], 0) + o['us']
+        print('per operator type:', {k: round(v / 1000, 3) for k, v in sorted(by_op.items(), key=lambda kv: -kv[1])},
+              'ms')
+        print(f'sum of operators {summ["sum_ops_us"] / 1000:.3f} ms, Invoke with profiler {summ["invoke_us"] / 1000:.3f} ms '
+              f'({summ["n"]} runs)')
+        out_dir, artifact = results_dir(path.stem)
+        res = {'model': path.stem, 'variant': variant, 'board': info, 'summary': summ, 'ops': ops,
+               'per_op_type_us': by_op}
+        tu.save_json(res, out_dir / f'{artifact}_mcu_{variant}_profile.json')
+        print('saved', out_dir / f'{artifact}_mcu_{variant}_profile.json')
+        return
 
     x, y, ids = load_split(io['input_shape'][1], 'test')
     n = 1 if args.bench_only else (args.limit or len(x))

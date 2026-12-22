@@ -9,6 +9,8 @@ ranking, and it shows whether ESP-NN prefers channel counts that match its SIMD 
   python scripts/latency_sweep.py bench                 measure every variant not measured yet (latency + arena)
   python scripts/latency_sweep.py bench --redo          measure all again
   python scripts/latency_sweep.py report                print the table (also written as a CSV)
+  python scripts/latency_sweep.py profile               per-operator times of base, ref_09, base_samepad
+  python scripts/latency_sweep.py profile --only no_b3  (firmware vww_bench 4+)
 
 Variants (architecture of models 27/28/38/40: stem 8, channels 8-16-16-32-32-64-64-128-128, strides 1,1,1,2,1,2,1,2,1,
 GMP head, BN folded): `base`; one unit narrowed at a time, the others at full width (`<unit>_w<width>`, units stem and
@@ -16,6 +18,11 @@ b1..b9, a unit = the output channels of that 1x1 convolution / of the stem, whic
 depthwise layer); `all_x0.75` and `all_x0.5` (every unit scaled, to check whether the single-unit savings add up);
 `ref_09` (the 09 architecture, strides 1,2,1,2,1,2,1,2,1 + MaxPool head) and `base` are sanity checks against the
 trained models measured before (09: 23.37 ms, 40: 42.79 ms).
+Second round (2026-12-22): `all_half8` / `late_half8` (every unit / units b4..b9 halved, all widths multiples of 8:
+the real ceiling of channel pruning and whether single-unit savings add up); `no_b1`, `no_b3`, `no_b5`, `no_b7`,
+`no_b9` (one stride-1 block removed = depth pruning; in = out channels, so nothing else changes); `base_samepad`,
+`ref_09_samepad` (stride-1 depthwise convs with padding='same' and no PAD operation – identical function and
+weights). `build` only makes variants that are not built yet (`--rebuild` to make all again).
 
 The INT8 files go to <cache>/latency_sweep/ (not committed); the results to results/latency_sweep/
 (variants.json, latency_<espnn|ref>.csv). Weights: Keras initialization (seed 25); the BatchNorm statistics are set
@@ -50,8 +57,18 @@ def widths_of(cfg):
     return [cfg['stem']] + list(cfg['channels'])
 
 
-def make_cfg(widths, strides=BASE['strides'], head=BASE['head']):
-    return dict(stem=int(widths[0]), channels=tuple(int(w) for w in widths[1:]), strides=tuple(strides), head=head)
+def make_cfg(widths, strides=BASE['strides'], head=BASE['head'], pad_mode='explicit'):
+    return dict(stem=int(widths[0]), channels=tuple(int(w) for w in widths[1:]), strides=tuple(strides), head=head,
+                pad_mode=pad_mode)
+
+
+def drop_block(cfg, block):
+    """cfg without block <block> (1-based); only for stride-1 blocks whose input and output widths are equal."""
+    i = block - 1
+    ws = widths_of(cfg)
+    assert cfg['strides'][i] == 1 and ws[block] == ws[block - 1], (block, ws, cfg['strides'])
+    return make_cfg(ws[:block] + ws[block + 1:], cfg['strides'][:i] + cfg['strides'][i + 1:], cfg['head'],
+                    cfg.get('pad_mode', 'explicit'))
 
 
 def variant_list():
@@ -65,7 +82,17 @@ def variant_list():
     for f in (0.75, 0.5):
         v[f'all_x{f:g}'] = make_cfg([max(4, int(round(c * f))) for c in full])
     v['ref_09'] = make_cfg(full, strides=(1, 2, 1, 2, 1, 2, 1, 2, 1), head='maxpool')
+    # second round: real ceiling of channel pruning, depth pruning, PAD removal
+    v['all_half8'] = make_cfg([8, 8, 8, 8, 16, 16, 32, 32, 64, 64])
+    v['late_half8'] = make_cfg([8, 8, 16, 16, 16, 16, 32, 32, 64, 64])
+    base = make_cfg(full)
+    for b in (1, 3, 5, 7, 9):
+        v[f'no_b{b}'] = drop_block(base, b)
+    v['base_samepad'] = make_cfg(full, pad_mode='same_stride1')
+    v['ref_09_samepad'] = make_cfg(full, strides=(1, 2, 1, 2, 1, 2, 1, 2, 1), head='maxpool', pad_mode='same_stride1')
     return v
+SECOND_ROUND = ['all_half8', 'late_half8', 'no_b1', 'no_b3', 'no_b5', 'no_b7', 'no_b9', 'base_samepad',
+                'ref_09_samepad']
 
 
 def macs(cfg):
@@ -85,7 +112,7 @@ def build_model(cfg, keras, models, calib):
     keras.utils.set_random_seed(25)
     m = models.build_edgedcnet9(IMG, output='logits', dropout=0.1, batchnorm=True, head=cfg['head'],
                                 stem_filters=cfg['stem'], stem_pad=True, channels=cfg['channels'],
-                                strides=cfg['strides'])
+                                strides=cfg['strides'], pad_mode=cfg.get('pad_mode', 'explicit'))
     bns = [l for l in m.layers if isinstance(l, keras.layers.BatchNormalization)]
     for l in bns:                                   # one training-mode pass with momentum 0 = exact batch statistics
         l.momentum = 0.0
@@ -111,6 +138,9 @@ def cmd_build(args):
     OUT_MODELS.mkdir(parents=True, exist_ok=True)
     OUT_RESULTS.mkdir(parents=True, exist_ok=True)
     meta = json.loads(VARIANTS_JSON.read_text()) if VARIANTS_JSON.exists() else {}
+    if not args.rebuild:
+        names = [n for n in names if not (n in meta and Path(meta[n]['tflite']).exists())]
+        print(f'{len(names)} variant(s) to build (already built ones skipped; --rebuild to make all)')
     for i, name in enumerate(names):
         cfg = variants[name]
         path = OUT_MODELS / f'{name}_int8.tflite'
@@ -120,6 +150,7 @@ def cmd_build(args):
         path.write_bytes(tfl)
         n_bn = sum(int(l.gamma.shape[0]) for l in m.layers if isinstance(l, keras.layers.BatchNormalization))
         meta[name] = {'widths': widths_of(cfg), 'strides': list(cfg['strides']), 'head': cfg['head'],
+                      'pad_mode': cfg.get('pad_mode', 'explicit'), 'blocks': len(cfg['channels']),
                       'macs': macs(cfg), 'params_deployed': int(m.count_params()) - 3 * n_bn,
                       'tflite': str(path), 'tflite_bytes': len(tfl), 'crc32': zlib.crc32(tfl)}
         print(f'[{i + 1}/{len(names)}] {name:>12}: widths {widths_of(cfg)}  {meta[name]["macs"] / 1e6:.2f} M MAC  '
@@ -214,6 +245,53 @@ def cmd_report(args):
                     pred -= (lat0 - float(rows[k]['latency_ms'])) if k in rows else float('nan')
             print(f'{n}: measured {float(rows[n]["latency_ms"]):.3f} ms, sum of single-unit savings predicts '
                   f'{pred:.3f} ms, arena {int(rows[n]["arena_bytes"]):,} B')
+    extra = [n for n in SECOND_ROUND if n in rows]
+    if extra:
+        print(f'\n{"variant":>15} {"widths":<36} {"blocks":>6} {"ms":>8} {"vs base":>8} {"M MAC":>6} {"arena":>9}')
+        for n in extra:
+            lat = float(rows[n]['latency_ms'])
+            print(f'{n:>15} {" ".join(map(str, meta[n]["widths"])):<36} {meta[n].get("blocks", 9):>6} {lat:8.3f} '
+                  f'{lat - lat0:+8.3f} {meta[n]["macs"] / 1e6:6.2f} {int(rows[n]["arena_bytes"]):9,}')
+        for n in ('all_half8', 'late_half8'):
+            if n in rows:
+                pred = lat0
+                for u, unit in enumerate(UNITS):
+                    w = meta[n]['widths'][u]
+                    if w != widths_of(BASE)[u]:
+                        k = f'{unit}_w{w}'
+                        pred -= (lat0 - float(rows[k]['latency_ms'])) if k in rows else float('nan')
+                print(f'{n}: measured {float(rows[n]["latency_ms"]):.3f} ms, sum of single-unit savings predicts {pred:.3f} ms')
+
+
+def cmd_profile(args):
+    os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '2')
+    sys.path.insert(0, str(PROJECT))
+    from mcu_run import ensure_model, profile, op_layers
+    from src import tflite_utils as tu
+    meta = json.loads(VARIANTS_JSON.read_text())
+    names = args.only.split(',') if args.only else ['base', 'ref_09', 'base_samepad']
+    for name in names:
+        path = Path(meta[name]['tflite'])
+        board, info = ensure_model(args.port, path)
+        variant = 'espnn' if info['esp_nn'] else 'ref'
+        ops, summ = profile(board, args.n)
+        board.close()
+        layers = op_layers(tu.make_interpreter(path, reference_kernels=True))
+        for o in ops:
+            o['layer'] = layers[o['index']] if o['index'] < len(layers) else '?'
+        by_op = {}
+        for o in ops:
+            by_op[o['op']] = by_op.get(o['op'], 0) + o['us']
+        out = OUT_RESULTS / f'profile_{name}_{variant}.json'
+        out.write_text(json.dumps({'variant': name, 'firmware': f'{info["firmware"]} {variant}', 'summary': summ,
+                                   'per_op_type_us': by_op, 'ops': ops}, indent=1))
+        print(f'\n== {name} ({variant}): sum of operators {summ["sum_ops_us"] / 1000:.3f} ms, '
+              f'Invoke with profiler {summ["invoke_us"] / 1000:.3f} ms')
+        for o in ops:
+            print(f'  {o["index"]:>3} {o["op"]:<18} {o["layer"]:<22} {o["us"]:9.1f} us  '
+                  f'{100 * o["us"] / summ["sum_ops_us"]:5.1f}%')
+        print('  per operator type (ms):', {k: round(v / 1000, 3) for k, v in sorted(by_op.items(), key=lambda kv: -kv[1])})
+        print('  wrote', out)
 
 
 def main():
@@ -222,6 +300,7 @@ def main():
     b = sub.add_parser('build')
     b.add_argument('--only', help='comma-separated variant names')
     b.add_argument('--calib', type=int, default=200, help='calibration images for the INT8 conversion')
+    b.add_argument('--rebuild', action='store_true', help='make again the variants that are already built')
     m = sub.add_parser('bench')
     m.add_argument('--only', help='comma-separated variant names')
     m.add_argument('--port', default='COM3')
@@ -229,8 +308,12 @@ def main():
     m.add_argument('--redo', action='store_true', help='measure again variants already in the CSV')
     r = sub.add_parser('report')
     r.add_argument('--firmware', default='espnn', choices=['espnn', 'ref'])
+    pr = sub.add_parser('profile')
+    pr.add_argument('--only', help='comma-separated variant names (default: base, ref_09, base_samepad)')
+    pr.add_argument('--port', default='COM3')
+    pr.add_argument('--n', type=int, default=20, help='profiled Invokes per variant')
     args = ap.parse_args()
-    {'build': cmd_build, 'bench': cmd_bench, 'report': cmd_report}[args.cmd](args)
+    {'build': cmd_build, 'bench': cmd_bench, 'report': cmd_report, 'profile': cmd_profile}[args.cmd](args)
 
 
 if __name__ == '__main__':

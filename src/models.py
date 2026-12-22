@@ -53,7 +53,7 @@ EDGEDCNET9_CHANNELS = (6, 12, 12, 24, 24, 48, 48, 48, 48)
 
 def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1.0 / 255.0, batchnorm=False,
                      head='maxpool', stem_filters=3, stem_pad=False, channels=EDGEDCNET9_CHANNELS,
-                     strides=EDGEDCNET9_STRIDES, init='glorot', name=None):
+                     strides=EDGEDCNET9_STRIDES, init='glorot', pad_mode='explicit', name=None):
     """EdgeDCNet9 exactly as in M. Grujev's repository (scripts/EdgeDCNet9.py, getEdgeDCNet9):
 
     Conv2D(3, 3x3, stride 2, valid, no bias) -> 9 x [ZeroPadding2D(1) -> DepthwiseConv2D 3x3 valid (stride 1,2,1,2,
@@ -91,6 +91,12 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
             ONE channel), but Keras counts 9·C for a (3, 3, C, 1) kernel; there VarianceScaling(2, mode='fan_out')
             is used, whose fan_out = 9 x depth_multiplier = 9, i.e. variance 2 / 9 (He with the correct fan_in).
             BN layers keep their defaults (gamma 1, beta 0).
+    pad_mode: 'explicit' = original: ZeroPadding2D(1) before every depthwise conv, which is 'valid' (a separate PAD
+            operation in the deployed graph). 'same_stride1' = deployment variant (2026-12-22, latency study): the
+            stride-1 depthwise convs use padding='same' and no ZeroPadding2D layer – mathematically identical (zero
+            padding of 1 on every side for a 3x3 kernel), the same weights, one PAD operation less per stride-1 block.
+            Stride-2 blocks keep the explicit padding (TF 'same' would pad only bottom/right, which is not the same).
+            The layer names of the convolutions do not change, so trained weights load into either variant.
     """
     if len(channels) != len(strides):
         raise ValueError((channels, strides))
@@ -100,6 +106,8 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
         raise ValueError(head)
     if init not in ('glorot', 'he'):
         raise ValueError(init)
+    if pad_mode not in ('explicit', 'same_stride1'):
+        raise ValueError(pad_mode)
     L = keras.layers
     if init == 'he':
         kinit = lambda: keras.initializers.VarianceScaling(2.0, 'fan_in', 'truncated_normal')      # = he_normal
@@ -118,9 +126,11 @@ def build_edgedcnet9(input_size=96, output='sigmoid', dropout=0.1, input_scale=1
                  name='stem')(x)
     x = bn(x, 'stem_bn')
     for i, (s, c) in enumerate(zip(strides, channels), 1):
-        x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
-        x = L.DepthwiseConv2D(3, strides=s, padding='valid', use_bias=False, depthwise_initializer=dwinit(),
-                               name=f'b{i}_dw')(x)
+        same = pad_mode == 'same_stride1' and s == 1
+        if not same:
+            x = L.ZeroPadding2D(name=f'b{i}_pad')(x)
+        x = L.DepthwiseConv2D(3, strides=s, padding='same' if same else 'valid', use_bias=False,
+                               depthwise_initializer=dwinit(), name=f'b{i}_dw')(x)
         x = bn(x, f'b{i}_dw_bn')
         x = L.ReLU(6.0, name=f'b{i}_dw_relu6')(x)
         x = L.Conv2D(c, 1, padding='same', use_bias=False, kernel_initializer=kinit(), name=f'b{i}_pw')(x)

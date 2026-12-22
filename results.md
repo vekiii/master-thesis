@@ -2378,6 +2378,57 @@ Decided with the user; recorded here because they are part of the method chapter
   weights matter? Liu et al. 2019 compare exactly this – linked to our trainability finding); fine-tuning with KD
   (teacher: the unpruned 40 or MobileNetV2).
 
+### Latency table of untrained width variants on the ESP32-S3 (2026-12-22, `scripts/latency_sweep.py`)
+
+42 untrained INT8 variants of the stride-1 architecture (one unit narrowed at a time, the others at full width),
+ESP-NN build, 50 consecutive `Invoke()` each (std ≤ 0.013 ms). Raw data: `results/latency_sweep/latency_espnn.csv`.
+
+> **★ Methodology finding (the user asked to keep it): latency and arena on the device can be measured before any
+> training.** They depend only on the network's shape (layer types, widths, resolutions), not on the weight values:
+> an untrained network of the same shape, converted to INT8 and run with `--bench-only`, gives the same numbers as
+> the trained model – untrained `base` 42.792 ms vs the trained model 40 42.79 ms; untrained `ref_09` 23.346 ms vs
+> the trained 09 23.37 ms (same arena within a few hundred bytes). So architecture and pruning decisions can be
+> costed on the real hardware in minutes, without a single training run (`scripts/latency_sweep.py`; the idea of
+> latency-guided pruning: NetAdapt, Yang et al. 2018). Weights: Keras initialization; BN statistics set from 256
+> calibration images so that the INT8 ranges are realistic.
+
+| Unit (full width) | Narrowed to a multiple of 8: saved ms | Narrowed to a non-multiple of 8: ms (base 42.79) |
+|---|---|---|
+| stem (8) | – (no smaller multiple of 8) | 4: 52.6 · 6: 54.5 · 7: 55.8 |
+| b1 (8) | – | 4: 61.7 · 6: 65.7 · 7: 67.4 (arena 94–101 KB) |
+| b2 (16, 48×48) | 8: **0.19** | 12: 70.4 · 14: 74.4 · 15: 76.2 (arena 177–191 KB) |
+| b3 (16, 48×48) | 8: **0.94** | 12: 54.9 · 14: 57.2 · 15: 58.3 (arena 138–147 KB) |
+| b4 (32) | 24: 0.25 · 16: **1.46** | 28: 57.9 · 31: 60.9 |
+| b5 (32) | 24: 0.28 · 16: **0.89** | 28: 49.7 · 31: 51.3 |
+| b6 (64) | 56: −0.11 · 48: 0.44 · 32: **0.87** | 63: 53.1 |
+| b7 (64) | 56: −0.03 · 48: 0.31 · 32: **0.61** | 63: 48.7 |
+| b8 (128) | 112: 0.13 · 96: 0.50 · 64: **0.78** | 127: 51.1 |
+| b9 (128) | 112: 0.57 · 96: 1.14 · 64: **2.27** | 127: 42.82 (= base) |
+
+`all_x0.75` (6, 6, 12, 12, 24, …): 98.5 ms, arena 176 KB; `all_x0.5` (4, 4, 8, 8, 16, …): 50.0 ms – both slower than the
+full network, because the stem / early widths are not multiples of 8.
+
+**Findings.**
+
+* **ESP-NN is fast only when the channel counts are multiples of 8.** Any other width falls back to slower kernels:
+  +6 to +34 ms (up to +78 %) and, in the 48×48 layers, a much larger arena (b2 with 12 channels: 177 KB instead of
+  103 KB). Pruning must therefore keep every width a multiple of 8; the stem and b1 (8 channels) cannot be pruned
+  at all.
+* **At a fixed resolution the number of channels barely matters:** halving any one layer (to a multiple of 8) saves
+  only 0.2–2.3 ms although it removes 0.3–0.6 M MACs – 0.3–8 µs per thousand MACs saved, while the network costs
+  8.1 µs per kMAC on average. b2 16 → 8 (−11.5 % of all MACs) saves 0.19 ms. The 16-lane SIMD of the ESP32-S3
+  processes 8 and 16 channels in about the same time.
+* **Latency is driven by the spatial resolution, not by the MAC count:** the 09 shape (blocks 2–3 at 24×24 instead of
+  48×48, same channels) is 19.4 ms faster; the sum of all multiple-of-8 halvings would save only ≈ 8 ms (−19 %, if the
+  savings add up – to be measured), for roughly half the network's channels.
+* **Consequence for the pruning plan:** channel pruning alone has a small latency upside on this device. The levers
+  that move latency are the spatial resolution and the number of layers working at high resolution (whole-block
+  removal, i.e. depth pruning, of the stride-1 blocks).
+* **The explicit padding costs nothing extra:** the TFLite converter already fuses `ZeroPadding2D(1)` + a 3×3 'valid'
+  stride-1 depthwise convolution into one convolution with 'same' padding – the INT8 graph of `base` has only 4 PAD
+  operations (stem and the three stride-2 blocks), the same as `base_samepad` (built with padding='same', checked:
+  identical outputs with the trained weights of 40). The idea "remove the PAD operations" is therefore void.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
