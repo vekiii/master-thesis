@@ -128,10 +128,16 @@ one progress line per shard / per 100 images.
 & $py scripts/convert_tflite.py "$students/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25.keras"
 & $py scripts/convert_tflite.py "$students/<run1>.keras" "$students/<run2>.keras" $teacher
 & $py scripts/convert_tflite.py "$students/<run>.keras" --formats int8      # only one format
+& $py scripts/convert_tflite.py "$students/<run>.keras" --formats int8 --deploy   # deployment variant -> <run>_int8_deploy.tflite
 ```
 
 Writes `<model>_int8.tflite` and `<model>_fp32.tflite` (+ `.json` each) next to the Keras model on Drive.
 Check the printed `calib_check` (Keras vs .tflite on the calibration images) for a warning.
+`--deploy` (2026-12-22): converts `src/models.deploy_variant(model)` – the input Rescaling(1/255) folded into the
+stem kernel and the global pooling head replaced by a pooling over the whole map, the same function without the
+slow input MUL (~9.6 ms) and REDUCE_MAX (~3.8 ms) on the ESP32-S3. The script first checks the deployment variant
+against the original on the calibration images and stops if the logits differ by more than 1e-3. Results of these
+files go to `results/<run>/int8_deploy_*` (eval_tflite.py / mcu_run.py as usual).
 
 ## 7. Evaluation on the laptop (Python TFLite interpreter)
 

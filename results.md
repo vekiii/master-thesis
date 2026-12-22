@@ -2482,6 +2482,19 @@ Per layer (base): the 48×48 part costs 23.5 ms (stem conv 1.76; b1 dw 4.05 + pw
 * **Depth pruning saves more per layer than channel pruning:** removing one 48×48 block (b1 or b3) saves 5.4–5.5 ms,
   as much as halving all channels of b4–b9; removing a late block 1.2–2.8 ms. The savings of separate changes add up.
 
+**Deployment variant (`src/models.deploy_variant`, `convert_tflite.py --deploy`) – local check on the 1,500
+calibration images (2026-12-22, test files in the scratchpad only, nothing on Drive):**
+
+| Model (head) | Keras: deploy vs original | INT8 operators (deploy) | INT8 deploy vs existing PTQ INT8 |
+|---|---|---|---|
+| 40 (GMP) | max \|Δ logit\| 7.6·10⁻⁶, 1500/1500 decisions | PAD 4, CONV 10, DW 9, **MAX_POOL_2D**, FC – no MUL, no REDUCE_MAX | 1234/1500 identical outputs, **1500/1500 decisions**, max \|Δ gap\| 0.15 (2 LSB) |
+| 09 (MaxPool 3×3) | 6.2·10⁻⁶, 1500/1500 | PAD 5, CONV 10, DW 9, MAX_POOL_2D, FC – no MUL | 1499/1500 identical, 1500/1500 decisions |
+| 07 (GAP) | 3.0·10⁻⁶, 1500/1500 | …, **AVERAGE_POOL_2D**, FC – no MUL, no MEAN | – (not converted before) |
+
+Input quantization stays `pixel − 128`. The few 1–2 LSB differences come from the re-calibrated activation ranges
+(the float activations differ by ~10⁻⁶), not from a different function. Test-split accuracy and the board latency
+are measured by the user (`eval_tflite.py`, `mcu_run.py` on `<run>_int8_deploy.tflite`).
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is

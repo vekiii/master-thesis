@@ -1,6 +1,7 @@
 """Model definitions. Every model takes raw pixels (float32 in [0, 255]) and outputs 2 logits (no softmax)."""
 import os
 
+import numpy as np
 import tf_keras as keras
 
 
@@ -21,6 +22,58 @@ def _fix_windows_h5_paths():
 
 
 _fix_windows_h5_paths()
+
+
+def deploy_variant(model):
+    """Deployment version of a trained chain-shaped model (EdgeDCNet9 family) with the same function and weights,
+    without the operators that are slow on the ESP32-S3 but compute nothing the network needs (latency study
+    2026-12-22, per-operator profile):
+
+    * the input Rescaling(1/255) layer becomes an int8 MUL that maps every value to itself (input quantized as
+      pixel - 128 at scale 1, MUL output at scale 1/255 with the same zero point) and costs ~9.6 ms on the board.
+      It is folded into the first convolution: conv(s * x) = conv'(x) with kernel' = s * kernel (the bias is
+      unchanged; ZeroPadding2D layers in between pad zeros in both domains). Only a Rescaling with offset 0.
+    * GlobalMaxPooling2D (REDUCE_MAX, ~3.8 ms on 6x6x128) becomes MaxPool2D over the whole map + Flatten, and
+      GlobalAveragePooling2D (MEAN) becomes AveragePooling2D over the whole map + Flatten - exactly the same values
+      for a fixed input size, with fast ESP-NN kernels. The Flatten keeps the name of the replaced layer.
+
+    Every other layer is cloned with its config and weights. Returns a new model; `model` is not changed.
+    """
+    L = keras.layers
+    layers = model.layers
+    for i in range(1, len(layers)):                     # a plain chain: every layer reads the previous one
+        if layers[i].input is not layers[i - 1].output:
+            raise ValueError(f'deploy_variant needs a chain-shaped model; {layers[i].name} breaks it')
+    inp = keras.Input(model.input_shape[1:], name=layers[0].name)
+    x, scale, weights = inp, None, {}
+    for layer in layers[1:]:
+        if isinstance(layer, L.Rescaling):
+            if float(np.asarray(layer.offset)) != 0.0 or scale is not None:
+                raise ValueError('only one Rescaling with offset 0 can be folded')
+            scale = float(np.asarray(layer.scale))
+            continue
+        if isinstance(layer, (L.GlobalMaxPooling2D, L.GlobalAveragePooling2D)):
+            h, w = layer.input_shape[1:3]
+            pool = L.MaxPool2D if isinstance(layer, L.GlobalMaxPooling2D) else L.AveragePooling2D
+            x = pool((h, w), name=f'{layer.name}_pool')(x)
+            x = L.Flatten(dtype=layer.dtype, name=layer.name)(x)
+            continue
+        new = layer.__class__.from_config(layer.get_config())
+        x = new(x)
+        w = layer.get_weights()
+        if scale is not None and w:
+            if not isinstance(layer, L.Conv2D):
+                raise ValueError(f'the Rescaling cannot be folded into {layer.name} ({type(layer).__name__})')
+            w = [w[0] * scale] + w[1:]
+            scale = None
+        elif scale is not None and not isinstance(layer, L.ZeroPadding2D):
+            raise ValueError(f'unexpected {type(layer).__name__} between the Rescaling and the first convolution')
+        weights[new.name] = w
+    out = keras.Model(inp, x, name=f'{model.name}_deploy')
+    for layer in out.layers:
+        if layer.name in weights and weights[layer.name]:
+            layer.set_weights(weights[layer.name])
+    return out
 
 
 def load_model(path):

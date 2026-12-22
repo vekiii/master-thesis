@@ -11,9 +11,16 @@ Conversion check (no test images are used): the Keras model and the .tflite mode
 and their decisions are compared ('calib_check' in the JSON). It only catches a broken conversion; the accuracy of
 the .tflite model comes from eval_tflite.py on the test split.
 
+--deploy (2026-12-22): converts the deployment version of the model instead (src/models.deploy_variant: the input
+Rescaling(1/255) folded into the stem kernel, GlobalMaxPooling2D / GlobalAveragePooling2D replaced by a pooling over
+the whole map + Flatten) - the same function and weights, without two operators that are slow on the ESP32-S3 (input
+MUL ~9.6 ms, REDUCE_MAX ~3.8 ms). Before converting, the deployment model is checked against the original Keras model
+on the calibration images (max |logit difference|). Files: <model>_<fmt>_deploy.tflite / .json, so the results go to
+results/<run>/<fmt>_deploy_pc.json, ..._deploy_mcu_<variant>.json.
+
 Usage:
   python scripts/convert_tflite.py "G:/My Drive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_96_seed25.keras"
-  python scripts/convert_tflite.py <model1.keras> <model2.keras> ... [--formats int8 fp32]
+  python scripts/convert_tflite.py <model1.keras> <model2.keras> ... [--formats int8 fp32] [--deploy]
 """
 import argparse
 import hashlib
@@ -50,7 +57,7 @@ def calib_check(model, interp, io, calib, output):
             'mean_abs_p_person_diff': round(float(np.mean(np.abs(p_keras - p_tfl))), 6)}
 
 
-def convert_one(src, formats):
+def convert_one(src, formats, deploy=False):
     from src import models, tflite_utils as tu
 
     src = Path(src)
@@ -62,9 +69,23 @@ def convert_one(src, formats):
     calib_ids = np.load(data_dir(size) / 'id_calib.npy')
     print(f'\n{model.name}: input {model.input_shape}, {model.count_params():,} params (Keras); '
           f'calibration {calib.shape}')
+    deploy_check = None
+    if deploy:
+        original = model
+        model = models.deploy_variant(original)
+        a = original.predict(np.asarray(calib, np.float32), batch_size=64, verbose=0)
+        b = model.predict(np.asarray(calib, np.float32), batch_size=64, verbose=0)
+        removed = sorted({type(l).__name__ for l in original.layers} - {type(l).__name__ for l in model.layers})
+        deploy_check = {'images': int(len(calib)), 'max_abs_logit_diff_vs_original': float(np.max(np.abs(a - b))),
+                        'same_decisions': int(np.sum(np.argmax(a, 1) == np.argmax(b, 1))),
+                        'removed_layer_types': removed,
+                        'params_original': int(original.count_params()), 'params_deploy': int(model.count_params())}
+        print('deployment variant vs original Keras model on the calibration images:', deploy_check)
+        if deploy_check['max_abs_logit_diff_vs_original'] > 1e-3:
+            raise SystemExit('the deployment variant does not reproduce the original model')
     metas = {}
     for fmt in formats:
-        out = src.with_name(f'{src.stem}_{fmt}.tflite')
+        out = src.with_name(f'{src.stem}_{fmt}{"_deploy" if deploy else ""}.tflite')
         t0 = time.time()
         buf = tu.convert_int8(model, calib) if fmt == 'int8' else tu.convert_float32(model)
         convert_time = round(time.time() - t0, 1)
@@ -73,7 +94,8 @@ def convert_one(src, formats):
         io = tu.io_details(interp)
         meta = {'source': str(src), 'tflite': str(out), 'format': fmt, 'bytes': len(buf),
                 'sha256': hashlib.sha256(buf).hexdigest(), 'params': int(model.count_params()), **info,
-                'io': io, 'ops': tu.tflite_ops(buf), 'convert_time_s': convert_time}
+                'io': io, 'ops': tu.tflite_ops(buf), 'convert_time_s': convert_time,
+                **({'deploy_variant': deploy_check} if deploy else {})}
         if fmt == 'int8':
             meta.update({'calibration_images': int(len(calib)),
                          'calibration_ids_sha256': hashlib.sha256(calib_ids.tobytes()).hexdigest(),
@@ -98,9 +120,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('keras_models', nargs='+')
     ap.add_argument('--formats', nargs='+', choices=['int8', 'fp32'], default=['int8', 'fp32'])
+    ap.add_argument('--deploy', action='store_true',
+                    help='convert the deployment variant (Rescaling folded into the stem, global pooling as a pool)')
     args = ap.parse_args()
     for src in args.keras_models:
-        convert_one(src, args.formats)
+        convert_one(src, args.formats, deploy=args.deploy)
 
 
 if __name__ == '__main__':
