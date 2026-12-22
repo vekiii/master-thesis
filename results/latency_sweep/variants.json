@@ -1397,5 +1397,195 @@
   "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\all_half8_int8.tflite",
   "tflite_bytes": 38336,
   "crc32": 663889706
+ },
+ "late_half8": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64
+  ],
+  "strides": [
+   1,
+   1,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 9,
+  "macs": 3190016,
+  "params_deployed": 11338,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\late_half8_int8.tflite",
+  "tflite_bytes": 39760,
+  "crc32": 2091646904
+ },
+ "no_b1": {
+  "widths": [
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64,
+   128,
+   128
+  ],
+  "strides": [
+   1,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 8,
+  "macs": 4969984,
+  "params_deployed": 37202,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\no_b1_int8.tflite",
+  "tflite_bytes": 74184,
+  "crc32": 2128962539
+ },
+ "no_b5": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   64,
+   64,
+   128,
+   128
+  ],
+  "strides": [
+   1,
+   1,
+   1,
+   2,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 8,
+  "macs": 4527616,
+  "params_deployed": 35978,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\no_b5_int8.tflite",
+  "tflite_bytes": 71664,
+  "crc32": 4122639463
+ },
+ "no_b7": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   128,
+   128
+  ],
+  "strides": [
+   1,
+   1,
+   1,
+   2,
+   1,
+   2,
+   2,
+   1
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 8,
+  "macs": 4610560,
+  "params_deployed": 32554,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\no_b7_int8.tflite",
+  "tflite_bytes": 66512,
+  "crc32": 2018763726
+ },
+ "no_b9": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64,
+   128
+  ],
+  "strides": [
+   1,
+   1,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 8,
+  "macs": 4652032,
+  "params_deployed": 19562,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\no_b9_int8.tflite",
+  "tflite_bytes": 50064,
+  "crc32": 1375512628
+ },
+ "ref_09_samepad": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64,
+   128,
+   128
+  ],
+  "strides": [
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "maxpool",
+  "pad_mode": "same_stride1",
+  "blocks": 9,
+  "macs": 1929280,
+  "params_deployed": 37354,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\ref_09_samepad_int8.tflite",
+  "tflite_bytes": 75832,
+  "crc32": 1120294689
  }
 }

@@ -2429,6 +2429,59 @@ full network, because the stem / early widths are not multiples of 8.
   operations (stem and the three stride-2 blocks), the same as `base_samepad` (built with padding='same', checked:
   identical outputs with the trained weights of 40). The idea "remove the PAD operations" is therefore void.
 
+### Second round of the latency study and per-operator profile (2026-12-22, firmware "vww_bench 4")
+
+Untrained variants, ESP-NN build (`base` re-measured on the new firmware: 42.744 ms, before 42.792 ms).
+
+| Variant | Widths (stem, b1..b9) | Blocks | ms | vs base | M MAC | Arena |
+|---|---|---:|---:|---:|---:|---:|
+| all_half8 | 8 8 8 8 16 16 32 32 64 64 | 9 | 35.14 | −7.61 | 2.32 | 81,708 |
+| late_half8 | 8 8 16 16 16 16 32 32 64 64 | 9 | 36.22 | −6.52 | 3.19 | 100,220 |
+| no_b1 | 8 16 16 32 32 64 64 128 128 | 8 | 37.34 | −5.40 | 4.97 | 102,828 |
+| no_b3 | 8 8 16 32 32 64 64 128 128 | 8 | 37.27 | −5.48 | 4.36 | 105,836 |
+| no_b5 | 8 8 16 16 32 64 64 128 128 | 8 | 39.91 | −2.84 | 4.53 | 102,444 |
+| no_b7 | 8 8 16 16 32 32 64 128 128 | 8 | 41.16 | −1.59 | 4.61 | 101,932 |
+| no_b9 | 8 8 16 16 32 32 64 64 128 | 8 | 41.55 | −1.19 | 4.65 | 100,908 |
+| base_samepad | as base | 9 | 42.74 | 0.00 | 5.28 | 103,292 |
+
+The single-unit savings add up: `all_half8` measured 35.14 ms, predicted 35.11; `late_half8` 36.22 vs 36.14.
+
+**Per-operator profile** (`PROFILE 20`; the profiled Invoke is 0.05 ms slower than the plain one):
+
+| ms (share) | base = architecture of 40 | ref_09 = architecture of 09 |
+|---|---:|---:|
+| **MUL – the input `Rescaling(1/255)`** | **9.59 (22 %)** | **9.61 (41 %)** |
+| DEPTHWISE_CONV_2D (9 layers) | 15.59 (36 %) | 7.18 (31 %) |
+| CONV_2D (stem + 9 pointwise) | 13.38 (31 %) | 6.18 (26 %) |
+| **REDUCE_MAX – the GMP head over 6×6×128** | **3.79 (9 %)** | – (MAX_POOL_2D 3×3: 0.016) |
+| PAD (4: stem + stride-2 blocks) | 0.41 | 0.34 |
+| FULLY_CONNECTED | 0.01 | 0.02 |
+| Sum | 42.78 | 23.34 |
+
+Per layer (base): the 48×48 part costs 23.5 ms (stem conv 1.76; b1 dw 4.05 + pw 1.41; b2 dw 4.05 + pw 2.73; b3 dw 3.19
++ pw 2.33), the 24×24 part 4.9 ms, the 12×12 part 2.7 ms, the 6×6 part 1.9 ms.
+
+**Findings.**
+
+* **A third of the latency is spent in two operators that compute nothing useful and can be removed without
+  changing the network's function or retraining:**
+  * *The input MUL (9.6 ms):* the `Rescaling(1/255)` layer becomes an int8 MUL over the 96×96×3 input. With the input
+    quantized as `pixel − 128` (scale 1) and the MUL output at scale 1/255, zero point −128, the MUL maps every int8
+    value to itself – an identity that costs 9.6 ms (the int8 MUL has no fast ESP-NN kernel). Folding the 1/255 into
+    the stem kernel (the stem is linear, without bias, before BN; the zero padding is zero in both domains) removes
+    it exactly. The same holds for every EdgeDCNet model (09: 41 % of its latency); the teacher has a MUL + ADD
+    (scaling to [−1, 1]) in the same place.
+  * *The GMP head (3.8 ms):* `GlobalMaxPooling2D` becomes REDUCE_MAX, which is slow; on the 6×6 map it is exactly
+    `MaxPool2D(6×6)`, which ESP-NN runs in ~0.02 ms (09's MaxPool2D(3×3): 0.016 ms).
+  * Together ≈ −13.4 ms: the architecture of 40 would run at ≈ 29.4 ms instead of 42.8 ms (−31 %) **with identical
+    outputs** – more than the ceiling of channel pruning (−7.6 ms for halving every layer), at no accuracy cost.
+* **Depthwise convolutions with 8 channels are slow:** b1/b2 depthwise (8 channels, 48×48) take 4.05 ms each, b3
+  depthwise (16 channels, 48×48) only 3.19 ms; in `all_half8` b3 depthwise with 8 channels takes 4.05 ms again.
+  ESP-NN's depthwise kernel is efficient from 16 channels on – narrowing a layer to 8 can make its depthwise
+  convolution slower, and widening the stem / b1 from 8 to 16 might even make them faster (to be measured).
+* **Depth pruning saves more per layer than channel pruning:** removing one 48×48 block (b1 or b3) saves 5.4–5.5 ms,
+  as much as halving all channels of b4–b9; removing a late block 1.2–2.8 ms. The savings of separate changes add up.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
