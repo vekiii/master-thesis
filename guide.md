@@ -92,6 +92,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 42 `42_train_edgedcnet9_fitnets1x1_views_ce` | T4 GPU, ~1–2 h | 41, 12b, push | FitNets stage 2 + CE on the stored views on 09 (run `edgedcnet9_bn_rlr_stem8pad_ch128_fitnets1x1_views_96_seed25`); compare with 09 and 12b |
 | 43 `43_qat_edgedcnet9_b2s1_fitnets1x1` | T4 GPU, ~0.5–1 h (estimate) | 40, 11, push | QAT of 40 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_qat_96_seed25`); writes `<run>.qat.weights.h5` and `<run>_int8.tflite` + `.json` (then `eval_tflite.py` and `mcu_run.py` on that file; no `convert_tflite.py` step) |
 | 44 `44_qat_edgedcnet9_b2s1_fitnets` | T4 GPU, ~0.5–1 h (estimate) | 38, 11, push | QAT of 38 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets_views_qat_96_seed25`), as 43; independent of 43 |
+| 45 `45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26` | T4 GPU, ~1.5–2 h | 11, 23, push | 39 with `SEED = 26` (run `..._b2s1_fitnets1x1_hint_96_seed26`); **run before 46** |
+| 46 `46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26` | T4 GPU, ~1–1.5 h | 45, 12b, push | 40 with `SEED = 26` (run `..._b2s1_fitnets1x1_views_96_seed26`); compare with 40 |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

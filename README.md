@@ -103,6 +103,8 @@ MyDrive/master_rad/
 | 42 | [42_train_edgedcnet9_fitnets1x1_views_ce.ipynb](notebooks/42_train_edgedcnet9_fitnets1x1_views_ce.ipynb) | T4 GPU | FitNets stage 2 without KD on the 09 architecture from 41; compare with 09 and 12b |
 | 43 | [43_qat_edgedcnet9_b2s1_fitnets1x1.ipynb](notebooks/43_qat_edgedcnet9_b2s1_fitnets1x1.ipynb) | T4 GPU | QAT (INT8) of 40 with its own loss (CE on the stored views), recipe of 24; writes the INT8 `.tflite` |
 | 44 | [44_qat_edgedcnet9_b2s1_fitnets.ipynb](notebooks/44_qat_edgedcnet9_b2s1_fitnets.ipynb) | T4 GPU | QAT (INT8) of 38, the same recipe |
+| 45 | [45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26.ipynb](notebooks/45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26.ipynb) | T4 GPU | 39 with seed 26 (FitNets stage 1, 1×1 regressor) |
+| 46 | [46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26.ipynb](notebooks/46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26.ipynb) | T4 GPU | 40 with seed 26 (stage 2 from 45); seed spread of the best recipe |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
