@@ -85,6 +85,26 @@ citing.
   https://www.st.com/content/st_com/en/st-edge-ai-suite/case-studies/people-presence-detection-visual-wake-word.html
   (did not load; numbers from a search snippet only).
 
+## Pruning
+
+*(Added 2026-12-22 for the structured-pruning plan; bibliographic details not re-checked online yet.)*
+
+* H. Li, A. Kadav, I. Durdanovic, H. Samet, H. P. Graf, "Pruning Filters for Efficient ConvNets", ICLR 2017.
+  arXiv:1608.08710. L1-norm filter pruning (not used as the main criterion, see results.md).
+* Z. Liu, J. Li, Z. Shen, G. Huang, S. Yan, C. Zhang, "Learning Efficient Convolutional Networks through Network
+  Slimming", ICCV 2017. arXiv:1708.06519. BN γ criterion with L1 sparsity training (not used, see results.md).
+* P. Molchanov, S. Tyree, T. Karras, T. Aila, J. Kautz, "Pruning Convolutional Neural Networks for Resource Efficient
+  Inference", ICLR 2017. arXiv:1611.06440. First-order Taylor criterion.
+* P. Molchanov, A. Mallya, S. Tyree, I. Frosio, J. Kautz, "Importance Estimation for Neural Network Pruning", CVPR
+  2019. arXiv:1906.10771. Taylor importance on BN parameters, (γ·∂L/∂γ + β·∂L/∂β)² – our criterion.
+* Z. Liu, M. Sun, T. Zhou, G. Huang, T. Darrell, "Rethinking the Value of Network Pruning", ICLR 2019.
+  arXiv:1810.05270. Pruned architecture trained from scratch vs fine-tuned pruned network (planned control).
+* Y. Li, K. Adamczewski, W. Li, S. Gu, R. Timofte, L. Van Gool, "Revisiting Random Channel Pruning for Neural Network
+  Compression", CVPR 2022. Random channel pruning competitive; criteria comparable to L1/L2 under equal conditions
+  (random-selection control).
+* T.-J. Yang et al., "NetAdapt: Platform-Aware Neural Network Adaptation for Mobile Applications", ECCV 2018.
+  arXiv:1804.03230. Pruning guided by measured latency on the target device (our latency table).
+
 ## Deployment and quantization
 
 * R. David et al., "TensorFlow Lite Micro: Embedded Machine Learning on TinyML Systems", MLSys 2021.

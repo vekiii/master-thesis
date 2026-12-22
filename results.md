@@ -2332,6 +2332,52 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
   stopping), and at equal epochs their curves were level, so part of AT's solo gain may be training length (check:
   35 continued with patience 40, planned).
 
+## Structured pruning – design notes (2026-12-22, before any pruning run)
+
+Decided with the user; recorded here because they are part of the method chapter.
+
+* **Pipeline of the deployed model:** training of the stride-1 architecture with a FitNets start (feature distillation
+  as pre-training, notebooks 39 → 40) → **structured pruning → fine-tuning → QAT → INT8 → ESP32-S3**, each step a
+  separate run with its own results (no merged steps).
+* **Finding (deployment): only structured (channel) pruning can reduce latency and RAM on this device:** TFLM and ESP-NN run dense kernels –
+  a zero weight is still multiplied, the tensors keep their shapes and sizes, and there are no sparse kernels (and no
+  N:M sparsity hardware on the ESP32-S3). Removing whole channels makes the network physically smaller (fewer MACs,
+  smaller activations → smaller arena). Unstructured pruning and weight clustering only shrink the compressed file
+  (zip) of a model that is already ~85 KB; they stay as a last, optional experiment.
+* **Pruning unit:** an output channel of a pointwise (1×1) convolution or of the stem, together with everything that
+  only exists because of it – its BN channel, the matching channel of the next depthwise convolution (depthwise
+  channels are tied 1:1 to their input channels) and its BN, and the matching input column of the next pointwise
+  convolution (or of the Dense head after `b9`). No residual connections, so every layer can be pruned independently.
+* **Criterion: first-order Taylor on BatchNorm** (Molchanov et al. 2019): importance of a channel =
+  (γ·∂L/∂γ + β·∂L/∂β)², summed over the training images – the estimated change of the loss when the channel (its scale
+  and its shift) is removed. **Measured where the channel really ends:** a channel of block l is scored on
+  `b{l+1}_dw_bn` (zeroing only the pointwise output would leave the next depthwise BN shift as a constant), the stem
+  channels on `b1_dw_bn`, the last block on `b9_pw_bn`. The loss is the fine-tuning loss (CE on the stored views).
+  **Control: random selection with the same number of channels in every layer as the Taylor result**, so that only
+  *which* channels are kept differs (random channel pruning is often competitive: Li et al., CVPR 2022 – so the
+  per-layer widths may matter more than the criterion).
+* **Criteria not used, and why (arguments, not measurements):**
+  * *L1/L2 norm of the filters* (Li et al. 2017): every convolution is followed by BatchNorm, which re-normalizes each
+    channel, so the scale of a filter's weights does not determine the scale of its output – a filter with a small
+    norm can have a large output. In principle a weak signal here; however, Li et al. (CVPR 2022) find that newer
+    criteria are only comparable to plain L1/L2 under equal conditions, so it is **not called weak without our own
+    measurement** – kept as an optional late test.
+  * *BN γ alone* (Network Slimming, Liu et al. 2017): meant to be used with an L1 penalty on γ during training, which
+    pushes unimportant channels to γ ≈ 0; our models were trained without it, so small γ is not a reliable signal.
+  * *Mean activation / APoZ*: data-driven but blind to the effect on the loss.
+* **Threshold: global** – one ranking over all layers by importance per cost (cost = what removing the channel saves;
+  MACs or, better, measured latency), with a minimum width per layer to avoid bottlenecks; local (uniform ratio)
+  later as a comparison.
+* **Schedule: iterative** – remove a step of the budget, fine-tune briefly, re-score, repeat; models saved at the
+  target levels, which then get the full fine-tuning → QAT → INT8 → device chain. One-shot and gradual pruning later.
+* **Latency is measured before any training:** latency and arena depend on the network's shape, not on its weight
+  values, so untrained width variants (`build_edgedcnet9(channels=...)`, INT8 conversion, `mcu_run.py --bench-only`)
+  give the real cost of each layer width on the ESP32-S3 – including whether ESP-NN prefers channel counts that
+  match its SIMD width (16 int8 lanes) – and can serve as the cost in the global ranking.
+* **Controls, later:** random selection (above); the pruned architecture trained from scratch (do the inherited
+  weights matter? Liu et al. 2019 compare exactly this – linked to our trainability finding); fine-tuning with KD
+  (teacher: the unpruned 40 or MobileNetV2).
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is

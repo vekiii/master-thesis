@@ -1,0 +1,237 @@
+"""Latency table for structured pruning: untrained width variants of the stride-1 student measured on the ESP32-S3.
+
+Latency and arena depend on the shape of the network, not on its weight values, so untrained variants (INT8, random
+weights) give the real cost of every layer width on the board. The table is the cost used by the global pruning
+ranking, and it shows whether ESP-NN prefers channel counts that match its SIMD width.
+
+  python scripts/latency_sweep.py build                 make the variants (Keras -> INT8 .tflite) in the cache
+  python scripts/latency_sweep.py build --only base,b3_w12
+  python scripts/latency_sweep.py bench                 measure every variant not measured yet (latency + arena)
+  python scripts/latency_sweep.py bench --redo          measure all again
+  python scripts/latency_sweep.py report                print the table (also written as a CSV)
+
+Variants (architecture of models 27/28/38/40: stem 8, channels 8-16-16-32-32-64-64-128-128, strides 1,1,1,2,1,2,1,2,1,
+GMP head, BN folded): `base`; one unit narrowed at a time, the others at full width (`<unit>_w<width>`, units stem and
+b1..b9, a unit = the output channels of that 1x1 convolution / of the stem, which also sets the width of the next
+depthwise layer); `all_x0.75` and `all_x0.5` (every unit scaled, to check whether the single-unit savings add up);
+`ref_09` (the 09 architecture, strides 1,2,1,2,1,2,1,2,1 + MaxPool head) and `base` are sanity checks against the
+trained models measured before (09: 23.37 ms, 40: 42.79 ms).
+
+The INT8 files go to <cache>/latency_sweep/ (not committed); the results to results/latency_sweep/
+(variants.json, latency_<espnn|ref>.csv). Weights: Keras initialization (seed 25); the BatchNorm statistics are set
+from 256 calibration images so that the activations, and hence the quantization ranges, are realistic.
+"""
+import argparse
+import csv
+import json
+import os
+import sys
+import time
+import zlib
+from pathlib import Path
+
+from common import CACHE, PROJECT, RESULTS, load_calib
+
+OUT_MODELS = CACHE / 'latency_sweep'
+OUT_RESULTS = RESULTS / 'latency_sweep'
+VARIANTS_JSON = OUT_RESULTS / 'variants.json'
+
+BASE = dict(stem=8, channels=(8, 16, 16, 32, 32, 64, 64, 128, 128), strides=(1, 1, 1, 2, 1, 2, 1, 2, 1), head='gmp')
+UNITS = ['stem'] + [f'b{i}' for i in range(1, 10)]
+WIDTHS = {'stem': (4, 6, 7), 'b1': (4, 6, 7),
+          'b2': (8, 12, 14, 15), 'b3': (8, 12, 14, 15),
+          'b4': (16, 24, 28, 31), 'b5': (16, 24, 28, 31),
+          'b6': (32, 48, 56, 63), 'b7': (32, 48, 56, 63),
+          'b8': (64, 96, 112, 127), 'b9': (64, 96, 112, 127)}
+IMG = 96
+
+
+def widths_of(cfg):
+    return [cfg['stem']] + list(cfg['channels'])
+
+
+def make_cfg(widths, strides=BASE['strides'], head=BASE['head']):
+    return dict(stem=int(widths[0]), channels=tuple(int(w) for w in widths[1:]), strides=tuple(strides), head=head)
+
+
+def variant_list():
+    v = {'base': BASE}
+    full = widths_of(BASE)
+    for u, unit in enumerate(UNITS):
+        for w in WIDTHS[unit]:
+            ws = list(full)
+            ws[u] = w
+            v[f'{unit}_w{w}'] = make_cfg(ws)
+    for f in (0.75, 0.5):
+        v[f'all_x{f:g}'] = make_cfg([max(4, int(round(c * f))) for c in full])
+    v['ref_09'] = make_cfg(full, strides=(1, 2, 1, 2, 1, 2, 1, 2, 1), head='maxpool')
+    return v
+
+
+def macs(cfg):
+    """Multiply-accumulates of one inference (conv + depthwise + dense; BN folded, ReLU6/pad/pool not counted)."""
+    h = IMG // 2                                    # padded stem, 3x3 stride 2 -> 48x48
+    total = h * h * 9 * 3 * cfg['stem']
+    c_in = cfg['stem']
+    for c_out, s in zip(cfg['channels'], cfg['strides']):
+        h = h // s                                  # ZeroPadding2D(1) + 3x3 valid: stride 1 keeps, stride 2 halves
+        total += h * h * 9 * c_in + h * h * c_in * c_out
+        c_in = c_out
+    head_in = c_in if cfg['head'] in ('gmp', 'maxpool') else c_in
+    return total + head_in * 2
+
+
+def build_model(cfg, keras, models, calib):
+    keras.utils.set_random_seed(25)
+    m = models.build_edgedcnet9(IMG, output='logits', dropout=0.1, batchnorm=True, head=cfg['head'],
+                                stem_filters=cfg['stem'], stem_pad=True, channels=cfg['channels'],
+                                strides=cfg['strides'])
+    bns = [l for l in m.layers if isinstance(l, keras.layers.BatchNormalization)]
+    for l in bns:                                   # one training-mode pass with momentum 0 = exact batch statistics
+        l.momentum = 0.0
+    m(calib[:256].astype('float32'), training=True)
+    for l in bns:
+        l.momentum = 0.99
+    return m
+
+
+def cmd_build(args):
+    os.environ.setdefault('TF_USE_LEGACY_KERAS', '1')
+    os.environ.setdefault('TF_CPP_MIN_LOG_LEVEL', '2')
+    sys.path.insert(0, str(PROJECT))
+    import tf_keras as keras
+    from src import models, tflite_utils as tu
+
+    variants = variant_list()
+    names = args.only.split(',') if args.only else list(variants)
+    unknown = [n for n in names if n not in variants]
+    if unknown:
+        raise SystemExit(f'unknown variants: {unknown}; known: {list(variants)}')
+    calib = load_calib(IMG)
+    OUT_MODELS.mkdir(parents=True, exist_ok=True)
+    OUT_RESULTS.mkdir(parents=True, exist_ok=True)
+    meta = json.loads(VARIANTS_JSON.read_text()) if VARIANTS_JSON.exists() else {}
+    for i, name in enumerate(names):
+        cfg = variants[name]
+        path = OUT_MODELS / f'{name}_int8.tflite'
+        t0 = time.time()
+        m = build_model(cfg, keras, models, calib)
+        tfl = tu.convert_int8(m, calib[:args.calib])
+        path.write_bytes(tfl)
+        n_bn = sum(int(l.gamma.shape[0]) for l in m.layers if isinstance(l, keras.layers.BatchNormalization))
+        meta[name] = {'widths': widths_of(cfg), 'strides': list(cfg['strides']), 'head': cfg['head'],
+                      'macs': macs(cfg), 'params_deployed': int(m.count_params()) - 3 * n_bn,
+                      'tflite': str(path), 'tflite_bytes': len(tfl), 'crc32': zlib.crc32(tfl)}
+        print(f'[{i + 1}/{len(names)}] {name:>12}: widths {widths_of(cfg)}  {meta[name]["macs"] / 1e6:.2f} M MAC  '
+              f'{meta[name]["params_deployed"]:,} params  {len(tfl):,} B  ({time.time() - t0:.0f} s)', flush=True)
+        keras.backend.clear_session()
+    VARIANTS_JSON.write_text(json.dumps(meta, indent=1))
+    print('wrote', VARIANTS_JSON)
+
+
+def read_csv(path):
+    if not path.exists():
+        return {}
+    with open(path, newline='') as f:
+        return {r['variant']: r for r in csv.DictReader(f)}
+
+
+FIELDS = ['variant', 'widths', 'strides', 'head', 'macs', 'params_deployed', 'tflite_bytes', 'latency_ms', 'min_ms',
+          'max_ms', 'std_ms', 'n', 'arena_bytes', 'arena_loc', 'firmware', 'measured_at']
+
+
+def cmd_bench(args):
+    from mcu_run import ensure_model
+    if not VARIANTS_JSON.exists():
+        raise SystemExit('run "build" first')
+    meta = json.loads(VARIANTS_JSON.read_text())
+    names = args.only.split(',') if args.only else list(meta)
+    out = None
+    done = {}
+    for i, name in enumerate(names):
+        m = meta[name]
+        path = Path(m['tflite'])
+        if not path.exists() or zlib.crc32(path.read_bytes()) != m['crc32']:
+            raise SystemExit(f'{path} missing or changed: run "build --only {name}" again')
+        board, info = ensure_model(args.port, path)
+        variant = 'espnn' if info['esp_nn'] else 'ref'
+        if out is None:
+            out = OUT_RESULTS / f'latency_{variant}.csv'
+            done = read_csv(out)
+        if name in done and not args.redo:
+            board.close()
+            print(f'[{i + 1}/{len(names)}] {name}: already measured ({done[name]["latency_ms"]} ms), skipped')
+            continue
+        if 'input' not in info:
+            board.close()
+            raise RuntimeError(f'{name}: the board has no interpreter: {info.get("model_error")}')
+        b = board.bench(args.bench, timeout=120)
+        board.close()
+        done[name] = {'variant': name, 'widths': ' '.join(map(str, m['widths'])),
+                      'strides': ' '.join(map(str, m['strides'])), 'head': m['head'], 'macs': m['macs'],
+                      'params_deployed': m['params_deployed'], 'tflite_bytes': m['tflite_bytes'],
+                      'latency_ms': f'{b["mean_us"] / 1000:.3f}', 'min_ms': f'{b["min_us"] / 1000:.3f}',
+                      'max_ms': f'{b["max_us"] / 1000:.3f}', 'std_ms': f'{b["std_us"] / 1000:.4f}', 'n': b['n'],
+                      'arena_bytes': info['arena_used_bytes'], 'arena_loc': info['arena_loc'],
+                      'firmware': f'{info["firmware"]} {variant}', 'measured_at': time.strftime('%Y-%m-%d %H:%M')}
+        print(f'[{i + 1}/{len(names)}] {name:>12}: {b["mean_us"] / 1000:7.3f} ms  arena {info["arena_used_bytes"]:,} B '
+              f'({info["arena_loc"]})  {m["macs"] / 1e6:.2f} M MAC', flush=True)
+        with open(out, 'w', newline='') as f:              # rewritten after every variant: safe to interrupt
+            w = csv.DictWriter(f, FIELDS)
+            w.writeheader()
+            for r in done.values():
+                w.writerow(r)
+    if out is not None:
+        print('wrote', out)
+
+
+def cmd_report(args):
+    meta = json.loads(VARIANTS_JSON.read_text())
+    rows = read_csv(OUT_RESULTS / f'latency_{args.firmware}.csv')
+    if 'base' not in rows:
+        raise SystemExit('no measurement of "base" yet')
+    lat0, ar0, mac0 = float(rows['base']['latency_ms']), int(rows['base']['arena_bytes']), meta['base']['macs']
+    print(f'base: {lat0:.3f} ms, arena {ar0:,} B, {mac0 / 1e6:.2f} M MAC  (trained model 40 on this build: 42.79 ms)')
+    if 'ref_09' in rows:
+        print(f'ref_09: {float(rows["ref_09"]["latency_ms"]):.3f} ms  (trained model 09: 23.37 ms)')
+    print(f'\n{"variant":>12} {"width":>5} {"ms":>8} {"saved ms":>9} {"saved MAC":>10} {"us / kMAC":>10} {"arena":>9}')
+    for unit in UNITS:
+        for w in WIDTHS[unit]:
+            n = f'{unit}_w{w}'
+            if n not in rows:
+                continue
+            lat, ar = float(rows[n]['latency_ms']), int(rows[n]['arena_bytes'])
+            dmac = mac0 - meta[n]['macs']
+            print(f'{n:>12} {w:>5} {lat:8.3f} {lat0 - lat:9.3f} {dmac:10,} '
+                  f'{1000 * (lat0 - lat) / (dmac / 1000) if dmac else 0:10.2f} {ar:9,}')
+    for n in ('all_x0.75', 'all_x0.5'):
+        if n in rows:
+            pred = lat0
+            ws = meta[n]['widths']
+            for u, unit in enumerate(UNITS):
+                k = f'{unit}_w{ws[u]}'
+                if ws[u] != widths_of(BASE)[u]:
+                    pred -= (lat0 - float(rows[k]['latency_ms'])) if k in rows else float('nan')
+            print(f'{n}: measured {float(rows[n]["latency_ms"]):.3f} ms, sum of single-unit savings predicts '
+                  f'{pred:.3f} ms, arena {int(rows[n]["arena_bytes"]):,} B')
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    b = sub.add_parser('build')
+    b.add_argument('--only', help='comma-separated variant names')
+    b.add_argument('--calib', type=int, default=200, help='calibration images for the INT8 conversion')
+    m = sub.add_parser('bench')
+    m.add_argument('--only', help='comma-separated variant names')
+    m.add_argument('--port', default='COM3')
+    m.add_argument('--bench', type=int, default=50, help='timed consecutive Invokes per variant')
+    m.add_argument('--redo', action='store_true', help='measure again variants already in the CSV')
+    r = sub.add_parser('report')
+    r.add_argument('--firmware', default='espnn', choices=['espnn', 'ref'])
+    args = ap.parse_args()
+    {'build': cmd_build, 'bench': cmd_bench, 'report': cmd_report}[args.cmd](args)
+
+
+if __name__ == '__main__':
+    main()

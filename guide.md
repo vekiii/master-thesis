@@ -178,6 +178,21 @@ The teacher's FP32 model is ~8.9 MB (flash partition 12 MB) and runs with the ar
 `--bench-only`.
 To restore the professor's original firmware: `esptool write-flash 0 "D:\New folder\master_rad\esp32_backup\camera_test_full_flash_16MB.bin"`.
 
+### 8c. Latency table for structured pruning (untrained width variants)
+
+```powershell
+& $py scripts/latency_sweep.py build            # 42 variants -> INT8 .tflite in <cache>/latency_sweep/ (~5–10 min)
+& $py scripts/latency_sweep.py bench            # each variant on the board: latency (50 Invokes) + arena (~15 min)
+& $py scripts/latency_sweep.py report           # table: saved ms per layer width, ms per kMAC, additivity check
+```
+
+Latency and arena depend only on the network's shape, so the variants are untrained (random weights, BN statistics
+from calibration images). Variants: `base` (architecture of 27/28/38/40), one unit (stem, b1..b9) narrowed at a time
+(`b3_w12` = block 3 with 12 output channels), `all_x0.75`, `all_x0.5`, `ref_09`. `bench` skips variants already
+measured (resume after an interruption; `--redo` to measure again, `--only a,b` for a subset) and writes
+`results/latency_sweep/latency_<espnn|ref>.csv` after every variant. Sanity checks: `base` ≈ 42.8 ms and `ref_09` ≈
+23.4 ms (the trained models of the same shapes). Run with the ESP-NN firmware on the board.
+
 ## 9. Order for a new model
 
 1. Push if needed, train in Colab (sections 2–3), tell Claude when it has finished.
