@@ -2832,6 +2832,63 @@ p = 0.09); 40 235 / 284 (−0.61 pp, p = 0.035); 46 400 / 390 (+0.12 pp, p = 0.7
 * **Next:** QAT of 49 in the deployment form (recipe of notebook 47 with the KD loss of 49), INT8 on PC and board,
   comparison with 47.
 
+### QAT of the pruned model 49 in the deployment form (notebook 52, 2026-12-23)
+
+Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed25`: recipe of 47 with
+the KD loss of 49. 20 epochs (best 10, LR 2.5e-5), 16 min; deployment form vs 49 on val: max |Δ logit| 1.5·10⁻⁵. INT8
+`.tflite` 88,440 B, no float tensors, no MUL / REDUCE_MAX; QAT Keras vs INT8 99.2 % equal decisions on the calibration
+images. The numbers below are the **QAT Keras model** (fake quantization); the INT8 file is not evaluated yet.
+
+| | Val acc | Test acc | Precision | Recall | Spec. | ROC AUC | ECE |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **52 = 49 + QAT (QAT Keras)** | 0.8709 | 0.8671 | 0.863 | 0.854 | 0.879 | 0.938 | 0.044 |
+| 49 (float) | 0.8739 | 0.8633 | 0.861 | 0.847 | 0.877 | 0.937 | 0.049 |
+| 47 = 40 + QAT (QAT Keras) | 0.8671 | 0.8647 | 0.882 | 0.823 | 0.902 | 0.932 | – |
+
+McNemar (test): 49 130 / 99 (+0.38 pp, p = 0.047); 47 421 / 402 (+0.24 pp, p = 0.53); 40 404 / 393 (+0.14 pp, p = 0.72).
+
+**Analysis.** Simulated INT8 costs the pruned model nothing measurable: test +0.38 pp, val −0.30 pp against 49 – opposite
+signs, so this is noise and not a gain. No shift towards "no person" (mean logit gap 1.45 vs 1.40; the PTQ of 48 shifted
+it by −0.31). At the level of the unpruned 47 with one block less. The final comparison is the INT8 file on PC and board
+(expected ~23.9 ms vs 29.28 ms).
+
+### Depth pruning 2: block b3 removed from model 49, KD fine-tuning (notebook 53, 2026-12-23)
+
+Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25`: 49 without b3 (iterative:
+b1, then b3), recipe of 49. 36,770 deployed parameters, 4.05 M MACs (49: 4.97 M); expected deployment latency ~18.5 ms
+(29.33 − 5.42 − 5.46). Val 0.5207 before fine-tuning. 100 epochs (best 80, LR 3.1e-5; reductions after 19, 34, 47, 62, 79,
+88, 96), 36 s/epoch, 60 min.
+
+| | Expected / measured latency | Val acc | Test acc | Precision | Recall | Spec. | ROC AUC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 40 (full) | 29.3 ms | 0.8703 | 0.8657 | 0.883 | 0.824 | 0.903 | 0.933 |
+| 49 (without b1) | 23.9 ms | 0.8739 | 0.8633 | 0.861 | 0.847 | 0.877 | 0.937 |
+| **53 (without b1, b3)** | ~18.5 ms | 0.8583 | 0.8576 | 0.863 | 0.829 | 0.883 | 0.931 |
+| 09 (blocks 2–3 at 24×24, CE) | 13.5 ms | 0.8206 | 0.8170 | 0.835 | 0.763 | 0.865 | 0.893 |
+
+McNemar (test): 49 336 / 382 (−0.57 pp, p = 0.093); 40 398 / 464 (−0.82 pp, p = 0.027); 28 426 / 416 (+0.12 pp, p = 0.76);
+12b (09 + KD) 634 / 408 (+2.80 pp, p = 3·10⁻¹²).
+
+| Group (test accuracy) | n | 53 | 49 | 40 |
+|---|---:|---:|---:|---:|
+| person, largest < 2 % | 584 | 0.580 | 0.601 | 0.579 |
+| person, 2–10 % | 1,465 | 0.831 | 0.848 | 0.818 |
+| person, > 10 % | 1,751 | 0.910 | 0.929 | 0.911 |
+| no person, tiny person | 501 | 0.768 | 0.766 | 0.842 |
+| no person, clean | 3,758 | 0.898 | 0.892 | 0.911 |
+
+**Analysis.**
+
+* **The first block whose removal has a visible price:** −1.56 pp on val against 49 (test −0.57 pp, p = 0.093). b1 had no
+  measurable cost under the same recipe. This matches the check without training (b1 keeps part of the function, b3
+  almost none).
+* **The loss is in the fit:** training accuracy at the best epoch 0.870 vs 0.881 for 49, and the curve is flat over the
+  last epochs, so longer training with this recipe is unlikely to close it.
+* **Still above the 85 % goal** (test 0.8576) with an expected −37 % latency against 40, and equal to the full network
+  trained with KD from a random start (28). It misses 70 more persons than 49 (650 vs 580); false alarms 498 vs 522.
+* **A useful point between 09 and 49,** not a replacement for 49: 49 is the choice for accuracy, 53 for latency.
+* One seed; 53 has had one more training round than 49.
+
 ### Soft labels of the unpruned model 40 for the KD fine-tuning of the pruned model (notebook 50, 2026-12-23)
 
 Model 40 (float) reproduces notebook 40 exactly (val 0.87026, test 0.86574, identical confusion matrices; test logits
@@ -2942,6 +2999,8 @@ in the training notebook (not a deployable file).
 | 40 without block b1, CE fine-tuning (depth pruning, notebook 48) @96 | Keras float32 | Colab T4 | 0.8540 | 0.8735 | 0.8071 | 0.8390 | 0.8958 | 0.9265 | 3067 / 444 / 3815 / 733 |
 | 40 without block b1, KD fine-tuning from MobileNetV2 160 (notebook 49) @96 | Keras float32 | Colab T4 | **0.8633** | 0.8605 | 0.8474 | 0.8539 | 0.8774 | 0.9371 | 3220 / 522 / 3737 / 580 |
 | 40 without block b1, KD fine-tuning from the unpruned 40 (notebook 51) @96 | Keras float32 | Colab T4 | 0.8597 | 0.8758 | 0.8184 | 0.8461 | 0.8965 | 0.9322 | 3110 / 441 / 3818 / 690 |
+| 49 + QAT, deployment form (notebook 52, fake quantization) @96 | QAT Keras | Colab T4 | 0.8671 | 0.8626 | 0.8542 | 0.8584 | 0.8786 | 0.9383 | 3246 / 517 / 3742 / 554 |
+| 40 without blocks b1 and b3, KD fine-tuning (notebook 53) @96 | Keras float32 | Colab T4 | 0.8576 | 0.8635 | 0.8289 | 0.8459 | 0.8831 | 0.9312 | 3150 / 498 / 3761 / 650 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
@@ -2965,7 +3024,7 @@ EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407. 09 architecture + FitNets 1×1 start without KD (42): accuracy 0.8300, F1 0.8175, ROC AUC 0.909. FitNets 1×1 start without KD, seed 26 (46): accuracy 0.8668, F1 0.8561, ROC AUC 0.9383. 40 without block b1, CE fine-tuning (48): accuracy 0.8588, F1 0.8476, ROC AUC 0.9351. 40 without block b1, KD fine-tuning from MobileNetV2 160 (49): accuracy 0.8739, F1 0.8674, ROC AUC 0.9443. 40 without block b1, KD fine-tuning from the unpruned 40 (51): accuracy 0.8672, F1 0.8577, ROC AUC 0.9385.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407. 09 architecture + FitNets 1×1 start without KD (42): accuracy 0.8300, F1 0.8175, ROC AUC 0.909. FitNets 1×1 start without KD, seed 26 (46): accuracy 0.8668, F1 0.8561, ROC AUC 0.9383. 40 without block b1, CE fine-tuning (48): accuracy 0.8588, F1 0.8476, ROC AUC 0.9351. 40 without block b1, KD fine-tuning from MobileNetV2 160 (49): accuracy 0.8739, F1 0.8674, ROC AUC 0.9443. 40 without block b1, KD fine-tuning from the unpruned 40 (51): accuracy 0.8672, F1 0.8577, ROC AUC 0.9385. 49 + QAT (52, QAT Keras): accuracy 0.8709, F1 0.8644, ROC AUC 0.9439. 40 without blocks b1 and b3, KD fine-tuning (53): accuracy 0.8583, F1 0.8509, ROC AUC 0.9361.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.

@@ -1,0 +1,232 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student of 40 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, strides 1-1-1-2-1-2-1-2-1, GMP head) without block(s) b1, b3 (depth pruning), Hinton KD fine-tuning from MobileNetV2 160 on the stored views",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "trained model 49 (edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed25) without block(s) b3",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "removed_blocks": [
+      1,
+      3
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits (MaxPool2D in the deployment form)",
+    "input_preprocessing": "Rescaling(1/255) inside the model (folded into the stem at deployment)",
+    "params": 39218,
+    "params_deployed": 36770,
+    "bn_channels": 816,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25.keras"
+  },
+  "pruning": {
+    "type": "structured, depth (whole blocks), iterative: step 2 (b1 in notebook 49, b3 here)",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed25",
+    "removed_blocks": [
+      3
+    ],
+    "removed_blocks_total": [
+      1,
+      3
+    ],
+    "removed_layers": [
+      "b3_pad",
+      "b3_dw",
+      "b3_dw_bn",
+      "b3_dw_relu6",
+      "b3_pw",
+      "b3_pw_bn",
+      "b3_pw_relu6"
+    ],
+    "val_base_model_49": {
+      "accuracy": 0.8739,
+      "recall": 0.86022,
+      "specificity": 0.8865
+    },
+    "val_pruned_before_finetuning": {
+      "accuracy": 0.5207,
+      "recall": 0.0,
+      "specificity": 1.0
+    },
+    "finetuning": "the training recipe of 40 from the pruned weights, loss = the KD recipe of 28 (T 4, alpha 0.9, teacher MobileNetV2 160; Adam 1e-3, LR plateau, early stopping on the val KD loss)"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": null,
+      "fitnets": null
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "the training loss (alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE) on the clean val images"
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (as 28)",
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 100,
+    "best_epoch": 80,
+    "best_val_loss": 0.73876,
+    "best_val_acc": 0.85828,
+    "best_val_ce": 0.34771,
+    "best_val_kd": 0.78221,
+    "best_val_at": null,
+    "mean_epoch_time_s": 36.2,
+    "total_train_time_min": 60.3,
+    "lr_at_best_epoch": 3.125000148429535e-05,
+    "final_lr": 9.999999747378752e-06,
+    "lr_reductions": [
+      {
+        "after_epoch": 19,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 34,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 47,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 62,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 79,
+        "lr": 3.125000148429535e-05
+      },
+      {
+        "after_epoch": 88,
+        "lr": 1.5625000742147677e-05
+      },
+      {
+        "after_epoch": 96,
+        "lr": 1e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.85828,
+      "precision": 0.8582,
+      "recall": 0.84374,
+      "f1": 0.85091,
+      "specificity": 0.87167,
+      "balanced_accuracy": 0.85771,
+      "confusion": {
+        "tp": 4660,
+        "fp": 770,
+        "tn": 5230,
+        "fn": 863
+      },
+      "roc_auc": 0.93612
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.85755,
+      "precision": 0.86349,
+      "recall": 0.82895,
+      "f1": 0.84586,
+      "specificity": 0.88307,
+      "balanced_accuracy": 0.85601,
+      "confusion": {
+        "tp": 3150,
+        "fp": 498,
+        "tn": 3761,
+        "fn": 650
+      },
+      "roc_auc": 0.93119
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.85828,
+      "mean_confidence": 0.90961,
+      "ece": 0.05132,
+      "nll": 0.34771
+    },
+    "test": {
+      "accuracy": 0.85755,
+      "mean_confidence": 0.90826,
+      "ece": 0.05071,
+      "nll": 0.359
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.87604,
+    "student_right_teacher_wrong": 192,
+    "student_wrong_teacher_right": 807
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "1480c3a Refactor code structure for improved readability and maintainability"
+  },
+  "session_time_s": 3856
+}

@@ -101,6 +101,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 51 `51_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_40` | T4 GPU, ~1.5–2 h | 40, 50, push | 48 with Hinton KD fine-tuning from the unpruned model 40 (T 4, α 0.9, val KD loss; run `..._b2s1_fitnets1x1_views_dropb1_kd40_T4_a09_vkd_96_seed25`) |
 | 52 `52_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy` | T4 GPU, ~0.5–1 h (estimate) | 49, 11/12b | QAT of the deployment form of 49 with its KD loss (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed25`); writes `<run>_int8.tflite` (then `eval_tflite.py`, `mcu_run.py`) |
 | 53 `53_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2` | T4 GPU, ~1.5–2 h (estimate) | 49, 11/12b | Depth pruning step 2: b3 removed from 49, KD fine-tuning (run `..._b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25`) |
+| 54 `54_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy` | T4 GPU, ~20–30 min (estimate) | 53, 11/12b | QAT of the deployment form of 53 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25`); writes `<run>_int8.tflite` (then `eval_tflite.py`, `mcu_run.py`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
