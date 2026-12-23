@@ -96,6 +96,9 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 46 `46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26` | T4 GPU, ~1–1.5 h | 45, 12b, push | 40 with `SEED = 26` (run `..._b2s1_fitnets1x1_views_96_seed26`); compare with 40 |
 | 47 `47_qat_edgedcnet9_b2s1_fitnets1x1_deploy` | T4 GPU, ~0.5 h | 40, 11, push (`src/models.deploy_variant`) | QAT of the deployment variant of 40 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_deploy_qat_96_seed25`); writes `<run>_int8.tflite` (then `eval_tflite.py`, `mcu_run.py`) |
 | 48 `48_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_ce` | T4 GPU, ~1.5 h | 40, 11, push (`src/models.remove_blocks`) | Depth pruning: model 40 without block b1, CE fine-tuning on the 32 views (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_ce_96_seed25`); then `convert_tflite.py --deploy` |
+| 49 `49_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2` | T4 GPU, ~1.5–2 h | 40, 11/12b, push | 48 with Hinton KD fine-tuning from MobileNetV2 160 (T 4, α 0.9, val KD loss; run `..._b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed25`) |
+| 50 `50_model40_kd_targets` | T4 GPU, ~10 min | 40, 11, push | Logits of the unpruned model 40 for the same 32 views + clean val → `data/kd/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed25_k32_seed25/` (run once, before 51) |
+| 51 `51_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_40` | T4 GPU, ~1.5–2 h | 40, 50, push | 48 with Hinton KD fine-tuning from the unpruned model 40 (T 4, α 0.9, val KD loss; run `..._b2s1_fitnets1x1_views_dropb1_kd40_T4_a09_vkd_96_seed25`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
