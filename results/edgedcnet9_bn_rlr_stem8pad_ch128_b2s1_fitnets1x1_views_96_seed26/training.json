@@ -1,0 +1,212 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed26",
+  "model": {
+    "name": "EdgeDCNet9 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, strides 1-1-1-2-1-2-1-2-1, GMP head, FitNets stage 2 from notebook 45, CE on the stored views)",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "FitNets stage-1 weights up to b7_pw_relu6 (notebook 45), random (Keras defaults, seed 26) after it",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39946,
+    "params_deployed": 37354,
+    "bn_channels": 864,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed26.keras"
+  },
+  "config": {
+    "seed": 26,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "softmax CE with the true labels on the stored views",
+    "kd": {
+      "type": "none (alpha = 0: CE with the true labels)",
+      "temperature": 4.0,
+      "alpha": 0.0,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": null,
+      "fitnets": {
+        "reference": "Romero et al. 2015",
+        "stage": 2,
+        "stage1_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_hint_96_seed26",
+        "guided_layer": "b7_pw_relu6",
+        "hint": "teacher_mobilenetv2_96_seed25/block_5_add",
+        "stage1_regressor": "Conv2D 1x1",
+        "stage1_check": {
+          "layers_from_stage1": 30,
+          "later_layers_at_seed_init": true
+        }
+      }
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "the training loss (softmax CE with the true labels on the stored views) on the clean val images"
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (as 28)",
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 62,
+    "best_epoch": 42,
+    "best_val_loss": 0.31488,
+    "best_val_acc": 0.86679,
+    "best_val_ce": 0.31488,
+    "best_val_kd": 1.06032,
+    "best_val_at": null,
+    "mean_epoch_time_s": 51.6,
+    "total_train_time_min": 53.4,
+    "lr_at_best_epoch": 0.0001250000059371814,
+    "final_lr": 3.125000148429535e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 18,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 29,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 41,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 50,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 58,
+        "lr": 3.125000148429535e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.86679,
+      "precision": 0.88764,
+      "recall": 0.82672,
+      "f1": 0.8561,
+      "specificity": 0.90367,
+      "balanced_accuracy": 0.8652,
+      "confusion": {
+        "tp": 4566,
+        "fp": 578,
+        "tn": 5422,
+        "fn": 957
+      },
+      "roc_auc": 0.93826
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.85842,
+      "precision": 0.87652,
+      "recall": 0.81447,
+      "f1": 0.84436,
+      "specificity": 0.89763,
+      "balanced_accuracy": 0.85605,
+      "confusion": {
+        "tp": 3095,
+        "fp": 436,
+        "tn": 3823,
+        "fn": 705
+      },
+      "roc_auc": 0.93272
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.86679,
+      "mean_confidence": 0.87893,
+      "ece": 0.0155,
+      "nll": 0.31488
+    },
+    "test": {
+      "accuracy": 0.85842,
+      "mean_confidence": 0.87728,
+      "ece": 0.02123,
+      "nll": 0.32511
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.88212,
+    "student_right_teacher_wrong": 171,
+    "student_wrong_teacher_right": 779
+  },
+  "val_attention_cosine_with_teacher": {
+    "this_run": {
+      "12x12": 0.9409,
+      "6x6": 0.9512,
+      "3x3": 0.8621
+    },
+    "30 (KD seed 26, no feature term)": {
+      "12x12": 0.8865,
+      "6x6": 0.9248,
+      "3x3": 0.7634
+    }
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "7587107 Add deployment variant for EdgeDCNet9 model and update conversion scripts"
+  },
+  "session_time_s": 3589
+}

@@ -1,0 +1,104 @@
+{
+ "base": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64,
+   128,
+   128
+  ],
+  "strides": [
+   1,
+   1,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 9,
+  "deploy": true,
+  "macs": 5283328,
+  "params_deployed": 37354,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\deploy\\base_deploy_int8.tflite",
+  "tflite_bytes": 76920,
+  "crc32": 4242154628
+ },
+ "b9_w64": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64,
+   128,
+   64
+  ],
+  "strides": [
+   1,
+   1,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "gmp",
+  "pad_mode": "explicit",
+  "blocks": 9,
+  "deploy": true,
+  "macs": 4988288,
+  "params_deployed": 28970,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\deploy\\b9_w64_deploy_int8.tflite",
+  "tflite_bytes": 66808,
+  "crc32": 3920386398
+ },
+ "ref_09": {
+  "widths": [
+   8,
+   8,
+   16,
+   16,
+   32,
+   32,
+   64,
+   64,
+   128,
+   128
+  ],
+  "strides": [
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1,
+   2,
+   1
+  ],
+  "head": "maxpool",
+  "pad_mode": "explicit",
+  "blocks": 9,
+  "deploy": true,
+  "macs": 1929280,
+  "params_deployed": 37354,
+  "tflite": "D:\\New folder\\master_rad\\cache\\latency_sweep\\deploy\\ref_09_deploy_int8.tflite",
+  "tflite_bytes": 77024,
+  "crc32": 778282226
+ }
+}

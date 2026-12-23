@@ -105,6 +105,7 @@ MyDrive/master_rad/
 | 44 | [44_qat_edgedcnet9_b2s1_fitnets.ipynb](notebooks/44_qat_edgedcnet9_b2s1_fitnets.ipynb) | T4 GPU | QAT (INT8) of 38, the same recipe |
 | 45 | [45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26.ipynb](notebooks/45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26.ipynb) | T4 GPU | 39 with seed 26 (FitNets stage 1, 1×1 regressor) |
 | 46 | [46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26.ipynb](notebooks/46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26.ipynb) | T4 GPU | 40 with seed 26 (stage 2 from 45); seed spread of the best recipe |
+| 47 | [47_qat_edgedcnet9_b2s1_fitnets1x1_deploy.ipynb](notebooks/47_qat_edgedcnet9_b2s1_fitnets1x1_deploy.ipynb) | T4 GPU | QAT (as 43) of the deployment variant of 40 (input Rescaling folded into the stem, MaxPool2D head); writes the INT8 `.tflite` |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on

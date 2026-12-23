@@ -11,6 +11,8 @@ ranking, and it shows whether ESP-NN prefers channel counts that match its SIMD 
   python scripts/latency_sweep.py report                print the table (also written as a CSV)
   python scripts/latency_sweep.py profile               per-operator times of base, ref_09, base_samepad
   python scripts/latency_sweep.py profile --only no_b3  (firmware vww_bench 4+)
+  add --deploy to any command: the same variants in their deployment form (src/models.deploy_variant: input
+  Rescaling folded into the stem, global pooling head -> MaxPool2D), kept apart from the plain ones
 
 Variants (architecture of models 27/28/38/40: stem 8, channels 8-16-16-32-32-64-64-128-128, strides 1,1,1,2,1,2,1,2,1,
 GMP head, BN folded): `base`; one unit narrowed at a time, the others at full width (`<unit>_w<width>`, units stem and
@@ -25,7 +27,9 @@ the real ceiling of channel pruning and whether single-unit savings add up); `no
 weights). `build` only makes variants that are not built yet (`--rebuild` to make all again).
 
 The INT8 files go to <cache>/latency_sweep/ (not committed); the results to results/latency_sweep/
-(variants.json, latency_<espnn|ref>.csv). Weights: Keras initialization (seed 25); the BatchNorm statistics are set
+(variants.json, latency_<espnn|ref>.csv). --deploy (2026-12-23): <cache>/latency_sweep/deploy/, variants_deploy.json,
+latency_<espnn|ref>_deploy.csv, profile_<variant>_deploy_<espnn|ref>.json – the cost table for pruning the deployed
+model (the input MUL and the REDUCE_MAX are gone there, so e.g. narrowing b9 saves less). Weights: Keras initialization (seed 25); the BatchNorm statistics are set
 from 256 calibration images so that the activations, and hence the quantization ranges, are realistic.
 """
 import argparse
@@ -39,9 +43,14 @@ from pathlib import Path
 
 from common import CACHE, PROJECT, RESULTS, load_calib
 
-OUT_MODELS = CACHE / 'latency_sweep'
 OUT_RESULTS = RESULTS / 'latency_sweep'
-VARIANTS_JSON = OUT_RESULTS / 'variants.json'
+
+
+def paths(deploy):
+    """(models dir, variants json, suffix) of the plain or the deployment-form variants."""
+    if deploy:
+        return CACHE / 'latency_sweep' / 'deploy', OUT_RESULTS / 'variants_deploy.json', '_deploy'
+    return CACHE / 'latency_sweep', OUT_RESULTS / 'variants.json', ''
 
 BASE = dict(stem=8, channels=(8, 16, 16, 32, 32, 64, 64, 128, 128), strides=(1, 1, 1, 2, 1, 2, 1, 2, 1), head='gmp')
 UNITS = ['stem'] + [f'b{i}' for i in range(1, 10)]
@@ -129,35 +138,39 @@ def cmd_build(args):
     import tf_keras as keras
     from src import models, tflite_utils as tu
 
+    out_models, variants_json, sfx = paths(args.deploy)
     variants = variant_list()
     names = args.only.split(',') if args.only else list(variants)
     unknown = [n for n in names if n not in variants]
     if unknown:
         raise SystemExit(f'unknown variants: {unknown}; known: {list(variants)}')
     calib = load_calib(IMG)
-    OUT_MODELS.mkdir(parents=True, exist_ok=True)
+    out_models.mkdir(parents=True, exist_ok=True)
     OUT_RESULTS.mkdir(parents=True, exist_ok=True)
-    meta = json.loads(VARIANTS_JSON.read_text()) if VARIANTS_JSON.exists() else {}
+    meta = json.loads(variants_json.read_text()) if variants_json.exists() else {}
     if not args.rebuild:
         names = [n for n in names if not (n in meta and Path(meta[n]['tflite']).exists())]
         print(f'{len(names)} variant(s) to build (already built ones skipped; --rebuild to make all)')
     for i, name in enumerate(names):
         cfg = variants[name]
-        path = OUT_MODELS / f'{name}_int8.tflite'
+        path = out_models / f'{name}{sfx}_int8.tflite'
         t0 = time.time()
         m = build_model(cfg, keras, models, calib)
+        if args.deploy:
+            m = models.deploy_variant(m)
         tfl = tu.convert_int8(m, calib[:args.calib])
         path.write_bytes(tfl)
         n_bn = sum(int(l.gamma.shape[0]) for l in m.layers if isinstance(l, keras.layers.BatchNormalization))
         meta[name] = {'widths': widths_of(cfg), 'strides': list(cfg['strides']), 'head': cfg['head'],
                       'pad_mode': cfg.get('pad_mode', 'explicit'), 'blocks': len(cfg['channels']),
+                      'deploy': bool(args.deploy),
                       'macs': macs(cfg), 'params_deployed': int(m.count_params()) - 3 * n_bn,
                       'tflite': str(path), 'tflite_bytes': len(tfl), 'crc32': zlib.crc32(tfl)}
         print(f'[{i + 1}/{len(names)}] {name:>12}: widths {widths_of(cfg)}  {meta[name]["macs"] / 1e6:.2f} M MAC  '
               f'{meta[name]["params_deployed"]:,} params  {len(tfl):,} B  ({time.time() - t0:.0f} s)', flush=True)
         keras.backend.clear_session()
-    VARIANTS_JSON.write_text(json.dumps(meta, indent=1))
-    print('wrote', VARIANTS_JSON)
+    variants_json.write_text(json.dumps(meta, indent=1))
+    print('wrote', variants_json)
 
 
 def read_csv(path):
@@ -173,9 +186,10 @@ FIELDS = ['variant', 'widths', 'strides', 'head', 'macs', 'params_deployed', 'tf
 
 def cmd_bench(args):
     from mcu_run import ensure_model
-    if not VARIANTS_JSON.exists():
-        raise SystemExit('run "build" first')
-    meta = json.loads(VARIANTS_JSON.read_text())
+    _, variants_json, sfx = paths(args.deploy)
+    if not variants_json.exists():
+        raise SystemExit('run "build" first' + (' --deploy' if args.deploy else ''))
+    meta = json.loads(variants_json.read_text())
     names = args.only.split(',') if args.only else list(meta)
     out = None
     done = {}
@@ -183,11 +197,11 @@ def cmd_bench(args):
         m = meta[name]
         path = Path(m['tflite'])
         if not path.exists() or zlib.crc32(path.read_bytes()) != m['crc32']:
-            raise SystemExit(f'{path} missing or changed: run "build --only {name}" again')
+            raise SystemExit(f'{path} missing or changed: run "build --only {name}{" --deploy" if args.deploy else ""}" again')
         board, info = ensure_model(args.port, path)
         variant = 'espnn' if info['esp_nn'] else 'ref'
         if out is None:
-            out = OUT_RESULTS / f'latency_{variant}.csv'
+            out = OUT_RESULTS / f'latency_{variant}{sfx}.csv'
             done = read_csv(out)
         if name in done and not args.redo:
             board.close()
@@ -217,14 +231,16 @@ def cmd_bench(args):
 
 
 def cmd_report(args):
-    meta = json.loads(VARIANTS_JSON.read_text())
-    rows = read_csv(OUT_RESULTS / f'latency_{args.firmware}.csv')
+    _, variants_json, sfx = paths(args.deploy)
+    meta = json.loads(variants_json.read_text())
+    rows = read_csv(OUT_RESULTS / f'latency_{args.firmware}{sfx}.csv')
     if 'base' not in rows:
         raise SystemExit('no measurement of "base" yet')
     lat0, ar0, mac0 = float(rows['base']['latency_ms']), int(rows['base']['arena_bytes']), meta['base']['macs']
-    print(f'base: {lat0:.3f} ms, arena {ar0:,} B, {mac0 / 1e6:.2f} M MAC  (trained model 40 on this build: 42.79 ms)')
+    ref40, ref09 = ('29.34', '13.48') if args.deploy else ('42.79', '23.37')
+    print(f'base{sfx}: {lat0:.3f} ms, arena {ar0:,} B, {mac0 / 1e6:.2f} M MAC  (trained model 40{sfx}: {ref40} ms)')
     if 'ref_09' in rows:
-        print(f'ref_09: {float(rows["ref_09"]["latency_ms"]):.3f} ms  (trained model 09: 23.37 ms)')
+        print(f'ref_09{sfx}: {float(rows["ref_09"]["latency_ms"]):.3f} ms  (trained model 09{sfx}: {ref09} ms)')
     print(f'\n{"variant":>12} {"width":>5} {"ms":>8} {"saved ms":>9} {"saved MAC":>10} {"us / kMAC":>10} {"arena":>9}')
     for unit in UNITS:
         for w in WIDTHS[unit]:
@@ -268,7 +284,8 @@ def cmd_profile(args):
     sys.path.insert(0, str(PROJECT))
     from mcu_run import ensure_model, profile, op_layers
     from src import tflite_utils as tu
-    meta = json.loads(VARIANTS_JSON.read_text())
+    _, variants_json, sfx = paths(args.deploy)
+    meta = json.loads(variants_json.read_text())
     names = args.only.split(',') if args.only else ['base', 'ref_09', 'base_samepad']
     for name in names:
         path = Path(meta[name]['tflite'])
@@ -282,8 +299,8 @@ def cmd_profile(args):
         by_op = {}
         for o in ops:
             by_op[o['op']] = by_op.get(o['op'], 0) + o['us']
-        out = OUT_RESULTS / f'profile_{name}_{variant}.json'
-        out.write_text(json.dumps({'variant': name, 'firmware': f'{info["firmware"]} {variant}', 'summary': summ,
+        out = OUT_RESULTS / f'profile_{name}{sfx}_{variant}.json'
+        out.write_text(json.dumps({'variant': name + sfx, 'firmware': f'{info["firmware"]} {variant}', 'summary': summ,
                                    'per_op_type_us': by_op, 'ops': ops}, indent=1))
         print(f'\n== {name} ({variant}): sum of operators {summ["sum_ops_us"] / 1000:.3f} ms, '
               f'Invoke with profiler {summ["invoke_us"] / 1000:.3f} ms')
@@ -312,6 +329,9 @@ def main():
     pr.add_argument('--only', help='comma-separated variant names (default: base, ref_09, base_samepad)')
     pr.add_argument('--port', default='COM3')
     pr.add_argument('--n', type=int, default=20, help='profiled Invokes per variant')
+    for sp in (b, m, r, pr):
+        sp.add_argument('--deploy', action='store_true',
+                        help='deployment form of the variants (Rescaling folded, global pooling as MaxPool2D)')
     args = ap.parse_args()
     {'build': cmd_build, 'bench': cmd_bench, 'report': cmd_report, 'profile': cmd_profile}[args.cmd](args)
 
