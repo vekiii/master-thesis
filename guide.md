@@ -95,6 +95,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 45 `45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26` | T4 GPU, ~1.5–2 h | 11, 23, push | 39 with `SEED = 26` (run `..._b2s1_fitnets1x1_hint_96_seed26`); **run before 46** |
 | 46 `46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26` | T4 GPU, ~1–1.5 h | 45, 12b, push | 40 with `SEED = 26` (run `..._b2s1_fitnets1x1_views_96_seed26`); compare with 40 |
 | 47 `47_qat_edgedcnet9_b2s1_fitnets1x1_deploy` | T4 GPU, ~0.5 h | 40, 11, push (`src/models.deploy_variant`) | QAT of the deployment variant of 40 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_deploy_qat_96_seed25`); writes `<run>_int8.tflite` (then `eval_tflite.py`, `mcu_run.py`) |
+| 48 `48_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_ce` | T4 GPU, ~1.5 h | 40, 11, push (`src/models.remove_blocks`) | Depth pruning: model 40 without block b1, CE fine-tuning on the 32 views (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_ce_96_seed25`); then `convert_tflite.py --deploy` |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

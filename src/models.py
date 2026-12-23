@@ -76,6 +76,42 @@ def deploy_variant(model):
     return out
 
 
+def remove_blocks(model, blocks):
+    """Depth pruning of a chain-shaped EdgeDCNet9 model: a copy without the blocks `blocks` (1-based block numbers;
+    every layer named 'b<k>_*' is dropped). Only blocks whose output shape equals their input shape (stride 1, equal
+    input and output width) can be removed. The other layers keep their names, configs and weights (so b2..b9 keep
+    their numbers and the remaining weights map 1:1 to the unpruned model). Returns a new model; `model` is not
+    changed."""
+    layers = model.layers
+    for i in range(1, len(layers)):
+        if layers[i].input is not layers[i - 1].output:
+            raise ValueError(f'remove_blocks needs a chain-shaped model; {layers[i].name} breaks it')
+    blocks = sorted(set(int(b) for b in blocks))
+    for b in blocks:
+        idx = [i for i, l in enumerate(layers) if l.name.startswith(f'b{b}_')]
+        if not idx:
+            raise ValueError(f'no layers named b{b}_* in {model.name}')
+        if idx != list(range(idx[0], idx[-1] + 1)):
+            raise ValueError(f'the layers of block {b} are not contiguous')
+        if layers[idx[0]].input_shape != layers[idx[-1]].output_shape:
+            raise ValueError(f'block {b} changes the shape {layers[idx[0]].input_shape} -> '
+                             f'{layers[idx[-1]].output_shape}; only shape-preserving blocks can be removed')
+    drop = tuple(f'b{b}_' for b in blocks)
+    inp = keras.Input(model.input_shape[1:], name=layers[0].name)
+    x, weights = inp, {}
+    for layer in layers[1:]:
+        if layer.name.startswith(drop):
+            continue
+        new = layer.__class__.from_config(layer.get_config())
+        x = new(x)
+        weights[new.name] = layer.get_weights()
+    out = keras.Model(inp, x, name=model.name)
+    for layer in out.layers:
+        if weights.get(layer.name):
+            layer.set_weights(weights[layer.name])
+    return out
+
+
 def load_model(path):
     """keras.models.load_model that also works on Windows (see _fix_windows_h5_paths)."""
     return keras.models.load_model(path)

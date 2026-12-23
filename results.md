@@ -2016,7 +2016,7 @@ By person size (46 / 40): < 2 % 0.529 / 0.579, 2–10 % 0.825 / 0.818, > 10 % 0.
 * **Consequence:** 40 / 43 stays the model for pruning and deployment (it is the trained one), but in the thesis its
   accuracy is reported together with the recipe's seed spread (86.2 ± 0.5 % in float).
 
-### QAT of the deployment variant of 40 (notebook 47, 2026-12-23) – training finished, INT8 file not yet evaluated
+### QAT of the deployment variant of 40 (notebook 47, 2026-12-23) – the new main model on the board
 
 Notebook 43 applied to `models.deploy_variant(40)` (input Rescaling folded into the stem, MaxPool2D head; checked on val:
 max |Δ logit| vs 40 = 1.2·10⁻⁵). Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_deploy_qat_96_seed25`, 24
@@ -2027,6 +2027,21 @@ REDUCE_MAX); QAT Keras vs INT8 on the calibration images 99.07 % equal decisions
 QAT Keras model (fake quantization, an estimate): test **0.8647** (val 0.8670), ECE 0.023 – the same as 43's QAT Keras
 model (0.8650, p = 0.96) and as 43 INT8 (0.8643, p = 0.87); vs 40 float −0.10 pp (p = 0.70); vs the PTQ deployment
 variant of 40 (0.8548) +0.99 pp (p = 4·10⁻⁴). Expected on the board: ~0.864 at ~29.4 ms.
+
+**INT8, PC and board (2026-12-23):** PC **0.8636** (precision 0.882, recall 0.821, specificity 0.902, AUC 0.931);
+ESP32-S3 ESP-NN identical decisions on all 8,059 images (outputs identical on 8,047, max 1 LSB). **Latency 29.28 ms**
+(per image 29.83 ms), arena 103,244 B in internal SRAM, model 88,224 B; profile DEPTHWISE 15.60, CONV 13.26, PAD 0.41,
+MAX_POOL 0.01, FC 0.01 ms – no MUL, no REDUCE_MAX. Comparisons (McNemar on the test split): vs its own QAT Keras model
+−0.11 pp (65 flips, p = 0.32); vs 40 float −0.21 pp (146 / 163, p = 0.36); vs 43 INT8 −0.07 pp (172 / 177, p = 0.83, 95.7 %
+equal decisions); vs the PTQ deployment variant of 40 +0.88 pp (273 / 202, p = 0.001); vs 38 INT8 +0.34 pp (p = 0.36);
+vs 28 INT8 +0.79 pp (p = 0.037).
+
+**Analysis.** QAT on the deployment graph gives the same result as QAT on the original graph (47 = 43 within noise) –
+the folded input scaling and the MaxPool head change nothing in the quantization. 47 therefore combines both gains:
+the accuracy of QAT (0.864, only 0.2 pp below the float model, while the PTQ loss was 1.1 pp) and the latency of the
+deployment graph (29.3 ms instead of 42.9 ms, −32 %), with the same RAM and flash. **47 is the new main model on the
+ESP32-S3 and the base for pruning** (the pruning runs start from the float weights of 40 in deployment form; the final
+pruned models get their own QAT, so the QAT of 47 is the reference a pruned model has to be compared with).
 
 ### Student: EdgeDCNet13 – 09 with 4 more stride-1 blocks at 12×12, 6×6 and 3×3 (more depth and parameters), CE, 96×96 (notebook 25, 2026-12-15)
 
@@ -2725,6 +2740,8 @@ in the training notebook (not a deployable file).
 | FitNets 1×1 regressor, stage 2 without KD (40) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8547 | 0.8918 | 0.7874 | 0.8363 | 0.9148 | 0.9267 | 2992 / 363 / 3896 / 808 |
 | 40 + QAT (notebook 43) @96 | INT8 QAT `.tflite` | PC | **0.8643** | 0.8857 | 0.8176 | 0.8503 | 0.9058 | 0.9316 | 3107 / 401 / 3858 / 693 |
 | 40 + QAT (notebook 43) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8641** | 0.8857 | 0.8174 | 0.8502 | 0.9058 | 0.9316 | 3106 / 401 / 3858 / 694 |
+| 40 deploy + QAT (notebook 47) @96 | INT8 QAT `.tflite` | PC | **0.8636** | 0.8816 | 0.8211 | 0.8503 | 0.9016 | 0.9314 | 3120 / 419 / 3840 / 680 |
+| 40 deploy + QAT (notebook 47) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8636** | 0.8816 | 0.8211 | 0.8503 | 0.9016 | 0.9314 | 3120 / 419 / 3840 / 680 |
 | 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | PC | 0.8602 | 0.8909 | 0.8016 | 0.8439 | 0.9124 | 0.9338 | 3046 / 373 / 3886 / 754 |
 | 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8603 | 0.8912 | 0.8016 | 0.8440 | 0.9127 | 0.9338 | 3046 / 372 / 3887 / 754 |
 
@@ -3032,6 +3049,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | **09 deploy** (Rescaling folded) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | **13.48 ms** | 13.98 ms | 85,036 B | internal SRAM | 80,520 B |
 | **43 (40 + QAT) @96** | INT8 QAT | ESP-NN | **0.8641** | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | **42.86 ms** | 43.39 ms | **103,276 B** | internal SRAM | 87,320 B |
 | 44 (38 + QAT) @96 | INT8 QAT | ESP-NN | 0.8603 | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | 42.86 ms | 43.39 ms | 103,276 B | internal SRAM | 86,824 B |
+| **47 (40 deploy + QAT) @96** | INT8 QAT | ESP-NN | **0.8636** | 8059 / 8059 | 8047 / 8059 (max 1 LSB) | **29.28 ms** | 29.83 ms | **103,244 B** | internal SRAM | 88,224 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 | 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
 | 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
@@ -3119,6 +3137,7 @@ Flash = size of the `.tflite` model.
 | **43 = 40 + QAT** | INT8 (QAT), ESP-NN | **0.8641** | 42.86 ms | 103,276 B | internal SRAM | 87,320 B |
 | **40 deploy** (Rescaling folded, MaxPool head; PTQ) | INT8, ESP-NN | 0.8548 | **29.34 ms** | 103,196 B | internal SRAM | 84,008 B |
 | **09 deploy** (Rescaling folded; PTQ) | INT8, ESP-NN | 0.8147 | **13.48 ms** | 85,036 B | internal SRAM | 80,520 B |
+| **★ 47 = 40 deploy + QAT (main model)** | INT8 (QAT), ESP-NN | **0.8636** | **29.28 ms** | 103,244 B | internal SRAM | 88,224 B |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |

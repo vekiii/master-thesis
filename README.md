@@ -106,6 +106,7 @@ MyDrive/master_rad/
 | 45 | [45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26.ipynb](notebooks/45_train_edgedcnet9_b2s1_fitnets1x1_hint_seed26.ipynb) | T4 GPU | 39 with seed 26 (FitNets stage 1, 1×1 regressor) |
 | 46 | [46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26.ipynb](notebooks/46_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed26.ipynb) | T4 GPU | 40 with seed 26 (stage 2 from 45); seed spread of the best recipe |
 | 47 | [47_qat_edgedcnet9_b2s1_fitnets1x1_deploy.ipynb](notebooks/47_qat_edgedcnet9_b2s1_fitnets1x1_deploy.ipynb) | T4 GPU | QAT (as 43) of the deployment variant of 40 (input Rescaling folded into the stem, MaxPool2D head); writes the INT8 `.tflite` |
+| 48 | [48_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_ce.ipynb](notebooks/48_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_ce.ipynb) | T4 GPU | Depth pruning of 40: block b1 removed (`models.remove_blocks`), then CE fine-tuning on the stored views (Adam 1e-3, LR plateau, early stopping) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
