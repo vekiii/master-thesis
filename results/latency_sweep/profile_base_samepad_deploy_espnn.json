@@ -1,0 +1,169 @@
+{
+ "variant": "base_samepad_deploy",
+ "firmware": "vww_bench 5 espnn",
+ "summary": {
+  "n": 20,
+  "ops": 25,
+  "sum_ops_us": 29355.6,
+  "invoke_us": 29398.0
+ },
+ "per_op_type_us": {
+  "PAD": 407.09999999999997,
+  "CONV_2D": 13351.599999999999,
+  "DEPTHWISE_CONV_2D": 15578.499999999996,
+  "MAX_POOL_2D": 8.8,
+  "FULLY_CONNECTED": 9.8
+ },
+ "ops": [
+  {
+   "index": 0,
+   "op": "PAD",
+   "us": 170.2,
+   "layer": "stem_pad"
+  },
+  {
+   "index": 1,
+   "op": "CONV_2D",
+   "us": 1744.2,
+   "layer": "stem_bn"
+  },
+  {
+   "index": 2,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 4050.2,
+   "layer": "b1_dw_relu6"
+  },
+  {
+   "index": 3,
+   "op": "CONV_2D",
+   "us": 1412.3,
+   "layer": "b1_pw_relu6"
+  },
+  {
+   "index": 4,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 4045.7,
+   "layer": "b2_dw_relu6"
+  },
+  {
+   "index": 5,
+   "op": "CONV_2D",
+   "us": 2726.1,
+   "layer": "b2_pw_relu6"
+  },
+  {
+   "index": 6,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 3180.7,
+   "layer": "b3_dw_relu6"
+  },
+  {
+   "index": 7,
+   "op": "CONV_2D",
+   "us": 2331.5,
+   "layer": "b3_pw_relu6"
+  },
+  {
+   "index": 8,
+   "op": "PAD",
+   "us": 129.6,
+   "layer": "b4_pad"
+  },
+  {
+   "index": 9,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 798.4,
+   "layer": "b4_dw_relu6"
+  },
+  {
+   "index": 10,
+   "op": "CONV_2D",
+   "us": 1189.2,
+   "layer": "b4_pw_relu6"
+  },
+  {
+   "index": 11,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 1606.8,
+   "layer": "b5_dw_relu6"
+  },
+  {
+   "index": 12,
+   "op": "CONV_2D",
+   "us": 1271.5,
+   "layer": "b5_pw_relu6"
+  },
+  {
+   "index": 13,
+   "op": "PAD",
+   "us": 69.2,
+   "layer": "b6_pad"
+  },
+  {
+   "index": 14,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 411.8,
+   "layer": "b6_dw_relu6"
+  },
+  {
+   "index": 15,
+   "op": "CONV_2D",
+   "us": 660.3,
+   "layer": "b6_pw_relu6"
+  },
+  {
+   "index": 16,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 822.6,
+   "layer": "b7_dw_relu6"
+  },
+  {
+   "index": 17,
+   "op": "CONV_2D",
+   "us": 798.8,
+   "layer": "b7_pw_relu6"
+  },
+  {
+   "index": 18,
+   "op": "PAD",
+   "us": 38.1,
+   "layer": "b8_pad"
+  },
+  {
+   "index": 19,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 220.9,
+   "layer": "b8_dw_relu6"
+  },
+  {
+   "index": 20,
+   "op": "CONV_2D",
+   "us": 476.4,
+   "layer": "b8_pw_relu6"
+  },
+  {
+   "index": 21,
+   "op": "DEPTHWISE_CONV_2D",
+   "us": 441.4,
+   "layer": "b9_dw_relu6"
+  },
+  {
+   "index": 22,
+   "op": "CONV_2D",
+   "us": 741.3,
+   "layer": "b9_pw_relu6"
+  },
+  {
+   "index": 23,
+   "op": "MAX_POOL_2D",
+   "us": 8.8,
+   "layer": "gmp_pool"
+  },
+  {
+   "index": 24,
+   "op": "FULLY_CONNECTED",
+   "us": 9.8,
+   "layer": "StatefulPartitionedCall:0"
+  }
+ ]
+}

@@ -2016,6 +2016,18 @@ By person size (46 / 40): < 2 % 0.529 / 0.579, 2–10 % 0.825 / 0.818, > 10 % 0.
 * **Consequence:** 40 / 43 stays the model for pruning and deployment (it is the trained one), but in the thesis its
   accuracy is reported together with the recipe's seed spread (86.2 ± 0.5 % in float).
 
+### QAT of the deployment variant of 40 (notebook 47, 2026-12-23) – training finished, INT8 file not yet evaluated
+
+Notebook 43 applied to `models.deploy_variant(40)` (input Rescaling folded into the stem, MaxPool2D head; checked on val:
+max |Δ logit| vs 40 = 1.2·10⁻⁵). Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_deploy_qat_96_seed25`, 24
+epochs (best 14), 21 min, TF 2.22, not deterministic. INT8 `.tflite` written by the notebook: 88,224 B, no float tensors,
+input `pixel − 128`, operators CONV_2D, DEPTHWISE_CONV_2D, PAD, MAX_POOL_2D, RESHAPE, FULLY_CONNECTED (no MUL, no
+REDUCE_MAX); QAT Keras vs INT8 on the calibration images 99.07 % equal decisions.
+
+QAT Keras model (fake quantization, an estimate): test **0.8647** (val 0.8670), ECE 0.023 – the same as 43's QAT Keras
+model (0.8650, p = 0.96) and as 43 INT8 (0.8643, p = 0.87); vs 40 float −0.10 pp (p = 0.70); vs the PTQ deployment
+variant of 40 (0.8548) +0.99 pp (p = 4·10⁻⁴). Expected on the board: ~0.864 at ~29.4 ms.
+
 ### Student: EdgeDCNet13 – 09 with 4 more stride-1 blocks at 12×12, 6×6 and 3×3 (more depth and parameters), CE, 96×96 (notebook 25, 2026-12-15)
 
 One change against 09: four extra depthwise-separable blocks with stride 1 (same channels in and out) on the small
@@ -2562,6 +2574,33 @@ sum 29.36 ms; the MUL (9.59 ms) and REDUCE_MAX (3.79 ms) are gone, everything el
   deploy version of 40, because its input MUL scale is not exactly 1/255); (2) the latency table for pruning has to be
   re-measured on the deploy base: the savings of narrowing b9 partly came from the REDUCE_MAX over its channels
   (b9 128 → 64 saved 2.27 ms, of which ~1.9 ms was REDUCE_MAX), so with a MaxPool head they shrink.
+
+### Latency table on the deployment base (2026-12-23, `latency_sweep.py --deploy`, firmware vww_bench 5, ESP-NN)
+
+The 51 untrained variants again, in deployment form (input Rescaling folded, MaxPool head). Raw data:
+`results/latency_sweep/latency_espnn_deploy.csv`, profiles `profile_*_deploy_espnn.json`. **Method validated again:**
+untrained `base` 29.329 ms vs the trained 40-deploy 29.34 ms; `ref_09` 13.469 ms vs the trained 09-deploy 13.48 ms.
+
+* Every variant is ~13.5 ms faster than in the plain table (the removed MUL + REDUCE_MAX); the per-unit savings are
+  unchanged except **b9: halving it now saves 0.37 ms (plain table 2.27 ms)** – most of that saving was the REDUCE_MAX
+  over its channels. The penalty for widths that are not multiples of 8 is the same (+6 to +34 ms).
+* **Saved ms on the deployment base (29.33 ms):**
+
+| Change | Saved | Result |
+|---|---:|---:|
+| halve b2 / b3 / b4 / b5 / b6 / b7 / b8 / b9 (multiple of 8) | 0.22 / 0.95 / 1.46 / 0.90 / 0.87 / 0.60 / 0.72 / 0.37 ms | – |
+| halve every prunable unit (`all_half8`, 2.32 M MAC) | **5.67 ms (−19 %)** | 23.66 ms |
+| halve b4…b9 (`late_half8`) | 4.58 ms | 24.75 ms |
+| remove b1 / b3 (48×48) | **5.42 / 5.46 ms** | 23.91 / 23.87 ms |
+| remove b5 / b7 / b9 | 2.83 / 1.59 / 1.16 ms | 26.50 / 27.74 / 28.17 ms |
+
+* **Profile of the deployment base (29.36 ms):** the 48×48 part – stem 1.74, b1 dw 4.05 + pw 1.41, b2 dw 4.05 + pw 2.72,
+  b3 dw 3.18 + pw 2.33 ms – is **19.5 ms, two thirds of the latency**; 24×24 4.9 ms, 12×12 2.7 ms, 6×6 1.9 ms, PAD 0.4,
+  head 0.02. The 8-channel depthwise layers (b1, b2: 4.05 ms each) are slower than the 16-channel one (b3: 3.18 ms).
+* **Consequence for pruning:** on this device one 48×48 block removed (depth pruning) saves as much as halving every
+  channel of the network; channel pruning alone can bring the model at most to ~23.7 ms, and only by halving all layers.
+  The candidates for the latency goal are therefore block removal of the stride-1 blocks (b1, b3 first) and channel
+  pruning of b3–b8, with this table as the cost; the stem and b1 widths cannot be pruned (8 = smallest fast width).
 
 ### ★ Thesis highlight: a third of the latency was in two operators that compute nothing the network needs (2026-12-23)
 
