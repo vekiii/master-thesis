@@ -110,6 +110,8 @@ MyDrive/master_rad/
 | 49 | [49_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2.ipynb](notebooks/49_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2.ipynb) | T4 GPU | 48 with Hinton KD fine-tuning from MobileNetV2 160 (T 4, α 0.9, val KD loss) |
 | 50 | [50_model40_kd_targets.ipynb](notebooks/50_model40_kd_targets.ipynb) | T4 GPU | Logits of the unpruned model 40 for the same 32 views (+ clean val), soft labels for notebook 51 |
 | 51 | [51_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_40.ipynb](notebooks/51_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_40.ipynb) | T4 GPU | 48 with Hinton KD fine-tuning from the unpruned model 40 (T 4, α 0.9, val KD loss) |
+| 52 | [52_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy.ipynb](notebooks/52_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy.ipynb) | T4 GPU | QAT (recipe of 47, KD loss of 49) of the pruned model 49 in the deployment form; writes the INT8 `.tflite` |
+| 53 | [53_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2.ipynb](notebooks/53_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2.ipynb) | T4 GPU | Depth pruning step 2: block b3 removed from 49, Hinton KD fine-tuning from MobileNetV2 160 (recipe of 49) |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
