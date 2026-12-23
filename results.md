@@ -2602,6 +2602,36 @@ untrained `base` 29.329 ms vs the trained 40-deploy 29.34 ms; `ref_09` 13.469 ms
   The candidates for the latency goal are therefore block removal of the stride-1 blocks (b1, b3 first) and channel
   pruning of b3–b8, with this table as the cost; the stem and b1 widths cannot be pruned (8 = smallest fast width).
 
+### Block-removal check without training on the val split (2026-12-23, model 40, before any depth-pruning run)
+
+Each stride-1 block (b1, b3, b5, b7, b9 – equal input and output width, so removable) of the float model 40 replaced by
+the identity, no training; val split (12,328 images). Two versions: as is, and with the BatchNorm statistics of the
+remaining layers re-estimated layer by layer on 8,192 random training images. Script `scripts/block_identity_check.py`
+(written for the scratchpad), output `results/block_identity/model40_val.json`. Full model 40 on val: 0.8703 (= the
+training notebook), CE 0.307.
+
+| Removed block | Saves (deploy, ms) | Val acc as is | Recall / spec. | Val acc, BN re-estimated | Recall / spec. | Val CE (BN re-est.) |
+|---|---:|---:|---|---:|---|---:|
+| – (model 40) | – | 0.8703 | 0.832 / 0.905 | – | – | 0.307 |
+| b1 (48×48, 8 ch.) | 5.42 | 0.4945 | 0.764 / 0.246 | **0.6528** | 0.599 / 0.702 | 0.777 |
+| b3 (48×48, 16 ch.) | 5.46 | 0.5207 | 0.000 / 1.000 | 0.5466 | 0.399 / 0.683 | 0.981 |
+| b5 (24×24, 32 ch.) | 2.83 | 0.5207 | 0.000 / 1.000 | 0.5322 | 0.450 / 0.608 | 1.073 |
+| b7 (12×12, 64 ch.) | 1.59 | 0.5141 | 0.020 / 0.969 | 0.5022 | 0.293 / 0.695 | 1.074 |
+| b9 (6×6, 128 ch.) | 1.16 | 0.4975 | 0.714 / 0.298 | 0.4942 | 0.753 / 0.256 | 0.890 |
+
+**Analysis.** Removing any single block without training destroys the network: as is, every variant falls to chance
+level (0.49–0.52, often predicting one class for everything). Re-estimating the BatchNorm statistics helps only for b1
+(0.653) and a little for b3 (0.547); b5–b9 stay at chance. This is the expected behaviour of a plain (non-residual)
+chain: every block is the only path from its input to the next block, so the identity hands the next layer a feature
+space it was never trained on – unlike residual networks, where deleting a block barely changes the output (Veit et al.
+2016). Two consequences for the pruning plan: (1) **depth pruning of this network is never "free"** – every removed
+block needs a real fine-tuning run, which is closer to retraining a smaller architecture from a good start; the
+control "the same reduced architecture trained from scratch / from a FitNets start" therefore becomes important for
+depth pruning; (2) as a ranking signal the check points to **b1 as the least damaging removal** (the only one where most
+of the function survives a BN re-estimation), and b1 is also the cheapest-to-lose block in latency terms per accuracy
+(5.42 ms, 18 % of the deploy latency). Caveat: zero-shot damage does not necessarily predict accuracy after
+fine-tuning; it is only an ordering hint, chosen on val.
+
 ### ★ Thesis highlight: a third of the latency was in two operators that compute nothing the network needs (2026-12-23)
 
 > **Finding (the user asked to highlight it).** On the ESP32-S3, about one third of the inference time of every

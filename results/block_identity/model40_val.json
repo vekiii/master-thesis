@@ -1,0 +1,83 @@
+{
+ "full_40": {
+  "acc": 0.8703,
+  "ce": 0.3067,
+  "recall": 0.832,
+  "specificity": 0.905
+ },
+ "no_b1": {
+  "as_is": {
+   "acc": 0.4945,
+   "ce": 1.2237,
+   "recall": 0.764,
+   "specificity": 0.246
+  },
+  "bn_recalibrated": {
+   "acc": 0.6528,
+   "ce": 0.7771,
+   "recall": 0.599,
+   "specificity": 0.702
+  },
+  "params": 39746
+ },
+ "no_b3": {
+  "as_is": {
+   "acc": 0.5207,
+   "ce": 1.5227,
+   "recall": 0.0,
+   "specificity": 1.0
+  },
+  "bn_recalibrated": {
+   "acc": 0.5466,
+   "ce": 0.9814,
+   "recall": 0.399,
+   "specificity": 0.683
+  },
+  "params": 39418
+ },
+ "no_b5": {
+  "as_is": {
+   "acc": 0.5207,
+   "ce": 2.5422,
+   "recall": 0.0,
+   "specificity": 1.0
+  },
+  "bn_recalibrated": {
+   "acc": 0.5322,
+   "ce": 1.073,
+   "recall": 0.45,
+   "specificity": 0.608
+  },
+  "params": 38378
+ },
+ "no_b7": {
+  "as_is": {
+   "acc": 0.5141,
+   "ce": 0.9289,
+   "recall": 0.02,
+   "specificity": 0.969
+  },
+  "bn_recalibrated": {
+   "acc": 0.5022,
+   "ce": 1.0738,
+   "recall": 0.293,
+   "specificity": 0.695
+  },
+  "params": 34762
+ },
+ "no_b9": {
+  "as_is": {
+   "acc": 0.4975,
+   "ce": 0.8785,
+   "recall": 0.714,
+   "specificity": 0.298
+  },
+  "bn_recalibrated": {
+   "acc": 0.4942,
+   "ce": 0.8899,
+   "recall": 0.753,
+   "specificity": 0.256
+  },
+  "params": 21386
+ }
+}

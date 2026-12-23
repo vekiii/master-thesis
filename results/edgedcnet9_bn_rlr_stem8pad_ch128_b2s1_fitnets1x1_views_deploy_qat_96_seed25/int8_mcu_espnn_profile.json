@@ -1,0 +1,221 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_deploy_qat_96_seed25_int8",
+  "variant": "espnn",
+  "board": {
+    "firmware": "vww_bench 5",
+    "idf": "v5.5.6",
+    "esp_nn": true,
+    "cpu_mhz": 240,
+    "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x",
+    "model_bytes": 88224,
+    "model_crc32": 6357783,
+    "model_ok": true,
+    "model_error": "",
+    "arena_loc": "internal",
+    "arena_size": 253952,
+    "arena_used_bytes": 103244,
+    "input": {
+      "shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "type": "int8",
+      "bytes": 27648,
+      "scale": 1,
+      "zero_point": -128
+    },
+    "output": {
+      "shape": [
+        1,
+        2
+      ],
+      "type": "int8",
+      "bytes": 2,
+      "scale": 0.0563791282,
+      "zero_point": -35
+    },
+    "heap_internal_total": 341380,
+    "heap_internal_free": 57248,
+    "heap_internal_min_free": 57248,
+    "heap_internal_largest": 28672,
+    "heap_psram_total": 8388608,
+    "heap_psram_free": 8368528,
+    "heap_psram_min_free": 8368528,
+    "arena_internal_reserve": 24576,
+    "main_stack_free_min": 14828
+  },
+  "summary": {
+    "n": 20,
+    "ops": 26,
+    "sum_ops_us": 29296.4,
+    "invoke_us": 29340.4
+  },
+  "ops": [
+    {
+      "index": 0,
+      "op": "PAD",
+      "us": 171.1,
+      "layer": "quant_stem_pad"
+    },
+    {
+      "index": 1,
+      "op": "CONV_2D",
+      "us": 1748.2,
+      "layer": "quant_stem_bn"
+    },
+    {
+      "index": 2,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 4051.6,
+      "layer": "quant_b1_dw_relu6"
+    },
+    {
+      "index": 3,
+      "op": "CONV_2D",
+      "us": 1414.3,
+      "layer": "quant_b1_pw_relu6"
+    },
+    {
+      "index": 4,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 4046.0,
+      "layer": "quant_b2_dw_relu6"
+    },
+    {
+      "index": 5,
+      "op": "CONV_2D",
+      "us": 2725.6,
+      "layer": "quant_b2_pw_relu6"
+    },
+    {
+      "index": 6,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 3187.9,
+      "layer": "quant_b3_dw_relu6"
+    },
+    {
+      "index": 7,
+      "op": "CONV_2D",
+      "us": 2332.3,
+      "layer": "quant_b3_pw_relu6"
+    },
+    {
+      "index": 8,
+      "op": "PAD",
+      "us": 129.6,
+      "layer": "quant_b4_pad"
+    },
+    {
+      "index": 9,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 802.2,
+      "layer": "quant_b4_dw_relu6"
+    },
+    {
+      "index": 10,
+      "op": "CONV_2D",
+      "us": 1188.9,
+      "layer": "quant_b4_pw_relu6"
+    },
+    {
+      "index": 11,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 1609.2,
+      "layer": "quant_b5_dw_relu6"
+    },
+    {
+      "index": 12,
+      "op": "CONV_2D",
+      "us": 1272.6,
+      "layer": "quant_b5_pw_relu6"
+    },
+    {
+      "index": 13,
+      "op": "PAD",
+      "us": 68.7,
+      "layer": "quant_b6_pad"
+    },
+    {
+      "index": 14,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 414.8,
+      "layer": "quant_b6_dw_relu6"
+    },
+    {
+      "index": 15,
+      "op": "CONV_2D",
+      "us": 662.4,
+      "layer": "quant_b6_pw_relu6"
+    },
+    {
+      "index": 16,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 829.2,
+      "layer": "quant_b7_dw_relu6"
+    },
+    {
+      "index": 17,
+      "op": "CONV_2D",
+      "us": 802.8,
+      "layer": "quant_b7_pw_relu6"
+    },
+    {
+      "index": 18,
+      "op": "PAD",
+      "us": 38.6,
+      "layer": "quant_b8_pad"
+    },
+    {
+      "index": 19,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 222.2,
+      "layer": "quant_b8_dw_relu6"
+    },
+    {
+      "index": 20,
+      "op": "CONV_2D",
+      "us": 443.9,
+      "layer": "quant_b8_pw_relu6"
+    },
+    {
+      "index": 21,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 441.2,
+      "layer": "quant_b9_dw_relu6"
+    },
+    {
+      "index": 22,
+      "op": "CONV_2D",
+      "us": 669.4,
+      "layer": "quant_b9_pw_relu6"
+    },
+    {
+      "index": 23,
+      "op": "MAX_POOL_2D",
+      "us": 10.1,
+      "layer": "quant_gmp_pool"
+    },
+    {
+      "index": 24,
+      "op": "RESHAPE",
+      "us": 3.1,
+      "layer": "quant_gmp"
+    },
+    {
+      "index": 25,
+      "op": "FULLY_CONNECTED",
+      "us": 10.5,
+      "layer": "quant_logits"
+    }
+  ],
+  "per_op_type_us": {
+    "PAD": 408.0,
+    "CONV_2D": 13260.4,
+    "DEPTHWISE_CONV_2D": 15604.300000000003,
+    "MAX_POOL_2D": 10.1,
+    "RESHAPE": 3.1,
+    "FULLY_CONNECTED": 10.5
+  }
+}
