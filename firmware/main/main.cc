@@ -51,7 +51,7 @@
 
 namespace {
 
-constexpr const char* kFirmware = "vww_bench 4";   // 3: FP32 models (float32 input/output); 4: PROFILE
+constexpr const char* kFirmware = "vww_bench 5";   // 3: FP32 models; 4: PROFILE; 5: whole-application memory in INFO
 constexpr uart_port_t kUart = UART_NUM_0;
 constexpr uint32_t kMagic = 0x4D575756;            // "VWWM" (little-endian)
 constexpr size_t kInternalReserve = 24 * 1024;     // internal RAM left free when the arena goes there
@@ -87,7 +87,7 @@ size_t g_arena_size = 0;
 const char* g_arena_loc = "none";
 int8_t g_lut[256];        // uint8 pixel -> quantized input value (built after AllocateTensors; INT8 models)
 
-char g_buf[1024];
+char g_buf[1536];
 
 // Per-operator timer for PROFILE: TFLM opens one event per operator during Invoke (tag = operator name).
 class OpTimer : public tflite::MicroProfilerInterface {
@@ -252,7 +252,7 @@ int tensor_json(char* p, size_t cap, const TfLiteTensor* t) {
 }
 
 void send_info(const char* tag) {
-  static char js[900];
+  static char js[1400];
   size_t cap = sizeof(js);
   int n = snprintf(js, cap,
                    "{\"firmware\":\"%s\",\"idf\":\"%s\",\"esp_nn\":%s,\"cpu_mhz\":%d,\"model\":\"%s\","
@@ -270,11 +270,23 @@ void send_info(const char* tag) {
     n += tensor_json(js + n, cap - n, g_interp->output(0));
     n += snprintf(js + n, cap - n, ",");
   }
+  // Whole-application memory (vww_bench 5): the heap of the running application, not only the arena. Static RAM
+  // (.data/.bss/IRAM) and the flash image are build-time numbers: `idf.py size` (results/firmware/size_*.json).
+  // heap_internal_min_free is the lowest free internal heap since boot (includes the arena and every Invoke so far).
+  const uint32_t ram8 = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
   snprintf(js + n, cap - n,
-           "\"heap_internal_free\":%u,\"heap_internal_largest\":%u,\"heap_psram_free\":%u}",
-           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
+           "\"heap_internal_total\":%u,\"heap_internal_free\":%u,\"heap_internal_min_free\":%u,"
+           "\"heap_internal_largest\":%u,\"heap_psram_total\":%u,\"heap_psram_free\":%u,"
+           "\"heap_psram_min_free\":%u,\"arena_internal_reserve\":%u,\"main_stack_free_min\":%u}",
+           static_cast<unsigned>(heap_caps_get_total_size(ram8)),
+           static_cast<unsigned>(heap_caps_get_free_size(ram8)),
+           static_cast<unsigned>(heap_caps_get_minimum_free_size(ram8)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(ram8)),
+           static_cast<unsigned>(heap_caps_get_total_size(MALLOC_CAP_SPIRAM)),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)),
+           static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM)),
+           static_cast<unsigned>(kInternalReserve),
+           static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   reply("@%s %s", tag, js);
 }
 

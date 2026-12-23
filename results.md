@@ -2374,6 +2374,9 @@ Decided with the user; recorded here because they are part of the method chapter
   values, so untrained width variants (`build_edgedcnet9(channels=...)`, INT8 conversion, `mcu_run.py --bench-only`)
   give the real cost of each layer width on the ESP32-S3 – including whether ESP-NN prefers channel counts that
   match its SIMD width (16 int8 lanes) – and can serve as the cost in the global ranking.
+* **Selection only on val (mentor's review, 2026-12-23):** pruning levels, criteria and compression pipelines are
+  compared and chosen on the val split; the test split is evaluated once per final model. (The stride-1 idea came from an
+  error analysis that also looked at test-set errors – to be stated in the methodology chapter.)
 * **Controls, later:** random selection (above); the pruned architecture trained from scratch (do the inherited
   weights matter? Liu et al. 2019 compare exactly this – linked to our trainability finding); fine-tuning with KD
   (teacher: the unpruned 40 or MobileNetV2).
@@ -2495,6 +2498,31 @@ Input quantization stays `pixel − 128`. The few 1–2 LSB differences come fro
 (the float activations differ by ~10⁻⁶), not from a different function. Test-split accuracy and the board latency
 are measured by the user (`eval_tflite.py`, `mcu_run.py` on `<run>_int8_deploy.tflite`).
 
+**Deployment variant on the test split and on the ESP32-S3 (2026-12-23, PTQ, firmware vww_bench 4, ESP-NN).**
+
+| Model | Test acc. INT8: original → deploy | Same decisions (original vs deploy) | Invoke (bench) | Per image | Arena | `.tflite` |
+|---|---|---:|---|---|---|---|
+| **40** | 0.8547 → **0.8548** (5 / 4 images, p = 1.0) | 8,050 / 8,059 | **42.81 → 29.34 ms (−31.5 %)** | 43.38 → 29.84 ms | 103,308 → 103,196 B | 83,440 → 84,008 B |
+| **09** | 0.8147 → **0.8147** (identical confusion matrix) | 8,059 / 8,059 | **23.37 → 13.48 ms (−42.3 %)** | 23.91 → 13.98 ms | 85,148 → 85,036 B | 79,832 → 80,520 B |
+
+ESP32-S3 = PC on every image (40: 8,048 identical outputs, the rest within 1 LSB; 09: 8,041). Profile of 40-deploy
+(`int8_deploy_mcu_espnn_profile.json`): depthwise 15.58 ms, CONV_2D 13.36, PAD 0.41, MAX_POOL_2D 0.01, FC 0.01 –
+sum 29.36 ms; the MUL (9.59 ms) and REDUCE_MAX (3.79 ms) are gone, everything else unchanged.
+
+**Findings.**
+
+* **The prediction held to 0.05 ms:** 42.81 − 9.59 − 3.78 = 29.4 ms expected, 29.34 ms measured; for 09 23.37 − 9.6 =
+  13.8 expected, 13.48 measured. **Same accuracy, 31 % (40) and 42 % (09) less latency, no training** – a graph-level
+  optimization that beats the whole budget of channel pruning (−7.6 ms for halving every layer).
+* **Lesson for the thesis:** a third of the inference time of the deployed models was spent in two operators that
+  compute nothing the network needs (an identity rescaling of the input and a global max implemented by a slow
+  reduction). They only became visible with a per-operator profile on the device – a FLOPs/MAC count does not show them
+  (the input MUL has 27,648 multiplications, 0.5 % of the MACs, but 22 % of the time).
+* **Consequences:** (1) every EdgeDCNet model should be deployed in this form (the QAT model 43 needs a QAT run on the
+  deploy version of 40, because its input MUL scale is not exactly 1/255); (2) the latency table for pruning has to be
+  re-measured on the deploy base: the savings of narrowing b9 partly came from the REDUCE_MAX over its channels
+  (b9 128 → 64 saved 2.27 ms, of which ~1.9 ms was REDUCE_MAX), so with a MaxPool head they shrink.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
@@ -2582,7 +2610,7 @@ The same float32 model re-evaluated on the laptop (from the cached test arrays) 
 
 INT8 PTQ: 500 calibration images (first 500 of train shard 000, random by construction), full-integer with int8
 input/output (input quantization scale 1, zero point −128, i.e. pixel − 128). `.tflite` size 2,719,536 B
-(2,655.8 KiB). PTQ costs 0.42 pp accuracy (0.9339 → 0.9296); the model becomes more conservative (recall
+(2,719.5 KB). PTQ costs 0.42 pp accuracy (0.9339 → 0.9296); the model becomes more conservative (recall
 0.903 → 0.886, specificity 0.962 → 0.969). PC: `tf.lite.Interpreter` with reference kernels, TF 2.21.0,
 Python 3.12.10, Intel i5-1235U. Files: `results/teacher_mobilenetv2_160_seed25/int8_calibv1_pc{.json,_outputs.csv}` (renamed from
 `int8_pc*` on 2026-12-10, when all models moved to the fixed 1500-image calibration set).
@@ -2642,7 +2670,7 @@ equal decisions on test, 60 flips (25 lost, 35 gained), +0.12 pp, McNemar exact 
 * The calibration-image check is slightly pessimistic for the student (2.1 % flips there vs 1.6 % on test) and is
   in-sample (the ranges come from the same images); it is a conversion sanity check, the test split is the measure.
 * Size: INT8 is 2.1× smaller than FP32 for the student but 3.3× for the teacher. 37 k INT8 weights are ≈ 37 KB; the
-  rest of the 78 KiB file is constant overhead that quantization does not shrink (int32 biases, per-channel scales
+  rest of the 80 KB file (79,832 B) is constant overhead that quantization does not shrink (int32 biases, per-channel scales
   and zero points, quantization parameters of every activation tensor, graph structure). For comparison, the
   author's EdgeDCNet9Q (~11 k parameters) is 36.2 KB.
 * Ops: student `PAD, CONV_2D, DEPTHWISE_CONV_2D, MAX_POOL_2D, FULLY_CONNECTED, MUL` (MUL = the input
@@ -2831,6 +2859,30 @@ ESP32-S3 (ESP-NN): same decision as the PC on 8,058 of 8,059 images (one output 
 
 ## ESP32-S3 measurements
 
+**Units (unified 2026-12-23, after the mentor's review):** sizes are given in bytes (B) or in decimal kilobytes,
+**1 KB = 1,000 B** (1 MB = 10⁶ B); binary units are not used (1 KiB = 1,024 B would make, e.g., the 79,832 B file of
+09 "78.0 KiB" instead of "79.8 KB"). Columns: **arena** = RAM for inference (TFLM tensor arena, activations and scratch
+buffers), **`.tflite`** = model size in flash. Checked for 09 (`int8_mcu_espnn.json`): `.tflite` 79,832 B ≈ 79.8 KB,
+arena 85,148 B ≈ 85.1 KB in internal SRAM – as in the tables here and in the e-mail to the mentor (the review read the
+two columns of the e-mail the other way round).
+
+**Whole-application memory (2026-12-23, firmware "vww_bench 5", `idf.py size`, `results/firmware/size_*.json`).**
+Besides the arena and the model, the application itself:
+
+| Build | App image in flash (code + rodata) | Static internal RAM (.text in IRAM + .data + .bss + vectors) | Internal RAM (DIRAM) total |
+|---|---:|---:|---:|
+| ESP-NN | 531,031 B (code 384,348 + data 66,636 + headers) | 88,087 B | 341,760 B |
+| TFLM reference | ≈ 448 KB (.bin 448,112 B; code 301,624 + data 66,332 + headers) | 87,759 B | 341,760 B |
+
+Flash use of a deployment = app image + model partition (the `.tflite` behind a 64-byte header), e.g. 43:
+531,031 + 87,384 ≈ 618 KB of 16 MB. Internal RAM = static 88 KB + heap; the arena (103 KB for 27/28/38/40/43) is taken
+from the heap, and the firmware leaves 24 KB of internal heap free (`kInternalReserve`). From vww_bench 5 on, INFO
+also reports the heap totals, the lowest free internal heap since boot (`heap_internal_min_free`, i.e. the peak use
+including the arena and the Invokes) and the free stack of the main task, so the run JSONs carry the whole-application
+RAM use; to be measured on the next board runs. Timing: the tables give both the bench latency (50 consecutive
+`Invoke()` after a warm-up) and the mean `Invoke()` inside the per-image loop (~0.5 ms higher, colder caches); the
+per-image JSONs also hold the preprocessing and postprocessing times.
+
 Firmware `vww_bench 3` (ESP-IDF v5.5.6, esp-tflite-micro 1.4.4, esp-nn 1.6.0), ESP32-S3 N16R8 at 240 MHz, model
 memory-mapped from the flash partition, `scripts/mcu_run.py` over the USB-UART bridge at 2 Mbaud. Every test image
 is sent as raw uint8 pixels; the board quantizes it (INT8) or converts it to float (FP32) and returns the raw outputs,
@@ -2846,6 +2898,8 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | 27 (block 2 stride 1, CE) @96 | INT8 | ESP-NN | 0.8348 | 8059 / 8059 | 8052 / 8059 (max 1 LSB) | 42.79 ms | 43.36 ms | 103,308 B | internal SRAM | 80,704 B |
 | **38 (FitNets stage 2, no KD) @96** | INT8 | ESP-NN | **0.8602** | 8059 / 8059 | 8045 / 8059 (max 1 LSB) | **42.79 ms** | 43.36 ms | **103,308 B** | internal SRAM | 82,936 B |
 | 40 (FitNets 1×1, no KD) @96 | INT8 | ESP-NN | 0.8547 | 8059 / 8059 | 8046 / 8059 (max 1 LSB) | 42.81 ms | 43.38 ms | 103,308 B | internal SRAM | 83,440 B |
+| **40 deploy** (Rescaling folded, MaxPool head) @96 | INT8 | ESP-NN | 0.8548 | 8059 / 8059 | 8048 / 8059 (max 1 LSB) | **29.34 ms** | 29.84 ms | 103,196 B | internal SRAM | 84,008 B |
+| **09 deploy** (Rescaling folded) @96 | INT8 | ESP-NN | 0.8147 | 8059 / 8059 | 8041 / 8059 (max 1 LSB) | **13.48 ms** | 13.98 ms | 85,036 B | internal SRAM | 80,520 B |
 | **43 (40 + QAT) @96** | INT8 QAT | ESP-NN | **0.8641** | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | **42.86 ms** | 43.39 ms | **103,276 B** | internal SRAM | 87,320 B |
 | 44 (38 + QAT) @96 | INT8 QAT | ESP-NN | 0.8603 | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | 42.86 ms | 43.39 ms | 103,276 B | internal SRAM | 86,824 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
@@ -2933,6 +2987,8 @@ Flash = size of the `.tflite` model.
 | 38 (27 + FitNets start, no KD) | INT8, ESP-NN | **0.8602** | 42.79 ms | 103,308 B | internal SRAM | 82,936 B |
 | 40 (27 + FitNets start with a 1×1 regressor, no KD; float 0.8657) | INT8, ESP-NN | 0.8547 | 42.81 ms | 103,308 B | internal SRAM | 83,440 B |
 | **43 = 40 + QAT** | INT8 (QAT), ESP-NN | **0.8641** | 42.86 ms | 103,276 B | internal SRAM | 87,320 B |
+| **40 deploy** (Rescaling folded, MaxPool head; PTQ) | INT8, ESP-NN | 0.8548 | **29.34 ms** | 103,196 B | internal SRAM | 84,008 B |
+| **09 deploy** (Rescaling folded; PTQ) | INT8, ESP-NN | 0.8147 | **13.48 ms** | 85,036 B | internal SRAM | 80,520 B |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |

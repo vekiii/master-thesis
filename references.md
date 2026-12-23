@@ -30,15 +30,20 @@ citing.
   CVPR 2021. arXiv:2101.05022. Precomputed teacher label maps.
 * B. Zhao, Q. Cui, R. Song, Y. Qiu, J. Liang, "Decoupled Knowledge Distillation" (DKD), CVPR 2022.
   arXiv:2203.08679. Planned (other KD types).
-* A. Romero et al., "FitNets: Hints for Thin Deep Nets", ICLR 2015. arXiv:1412.6550. Planned (feature KD).
-* S. Zagoruyko, N. Komodakis, "Paying More Attention to Attention" (attention transfer), ICLR 2017.
+* A. Romero et al., "FitNets: Hints for Thin Deep Nets", ICLR 2015. arXiv:1412.6550. Used: FitNets (two stages),
+  notebooks 36–42.
+* S. Zagoruyko, N. Komodakis, "Paying More Attention to Attention: Improving the Performance of Convolutional Neural
+  Networks via Attention Transfer", ICLR 2017. arXiv:1612.03928. https://arxiv.org/abs/1612.03928 *(checked
+  2026-12-23)*. Used: attention transfer, notebooks 22, 33, 34.
 * K. He, R. Girshick, P. Dollár, "Rethinking ImageNet Pre-training", ICCV 2019. arXiv:1811.08883. Training from
   scratch on COCO reaches the accuracy of ImageNet pre-training with a longer schedule; pre-training mainly speeds up
   convergence and matters for small datasets (≤ ~10 K images). Context for the FitNets-as-pre-training finding
   (results.md, trainability highlight).
-* B. Heo et al., "A Comprehensive Overhaul of Feature Distillation", ICCV 2019. 1×1 convolution (+ BN) as the
-  connector between student and teacher features; motivation for the 1×1 regressor of notebook 39.
-  arXiv:1612.03928. Planned (feature KD).
+* B. Heo, J. Kim, S. Yun, H. Park, N. Kwak, J. Y. Choi, "A Comprehensive Overhaul of Feature Distillation", ICCV
+  2019, pp. 1921–1930. arXiv:1904.01866. https://arxiv.org/abs/1904.01866 *(checked 2026-12-23)*. 1×1 convolution
+  (+ BN) as the connector between student and teacher features; motivation for the 1×1 regressor of notebooks 39/41/45.
+  (Until 2026-12-23 this entry carried by mistake the arXiv ID of Zagoruyko & Komodakis, 1612.03928 – pointed out in the
+  mentor's review.)
 
 ## Architectures, initialization, normalization
 
@@ -100,7 +105,8 @@ citing.
 * Z. Liu, M. Sun, T. Zhou, G. Huang, T. Darrell, "Rethinking the Value of Network Pruning", ICLR 2019.
   arXiv:1810.05270. Pruned architecture trained from scratch vs fine-tuned pruned network (planned control).
 * Y. Li, K. Adamczewski, W. Li, S. Gu, R. Timofte, L. Van Gool, "Revisiting Random Channel Pruning for Neural Network
-  Compression", CVPR 2022. Random channel pruning competitive; criteria comparable to L1/L2 under equal conditions
+  Compression", CVPR 2022, pp. 191–201. arXiv:2205.05676. https://arxiv.org/abs/2205.05676 *(checked 2026-12-23)*.
+  Random channel pruning competitive; no clear winner among importance criteria under equal conditions
   (random-selection control).
 * T.-J. Yang et al., "NetAdapt: Platform-Aware Neural Network Adaptation for Mobile Applications", ECCV 2018.
   arXiv:1804.03230. Pruning guided by measured latency on the target device (our latency table).

@@ -1,7 +1,7 @@
 # vww_bench – TFLM benchmark firmware for the ESP32-S3
 
 Runs an INT8 or FP32 `.tflite` with TensorFlow Lite Micro (`espressif/esp-tflite-micro`, ESP-NN kernels) and
-measures it (firmware "vww_bench 4"; 4 adds `PROFILE n`, per-operator times). The board always receives raw uint8 pixels; for an INT8 model it quantizes them
+measures it (firmware "vww_bench 5"; 4 adds `PROFILE n`, per-operator times; 5 adds the whole-application memory to `INFO`). The board always receives raw uint8 pixels; for an INT8 model it quantizes them
 with a 256-entry table, for an FP32 model it converts them to float32 (the models scale inside). ESP-NN accelerates
 int8 only, so FP32 models run on the TFLM reference float kernels in both builds.
 The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud) with `scripts/mcu_run.py`.
@@ -17,6 +17,10 @@ The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud)
   (TFLM opens one event per operator), runs one warm-up and n Invokes and returns the mean time of every operator in
   graph order; then the interpreter is rebuilt without the profiler, so `BENCH` and `RUN` are unaffected
   (`scripts/mcu_run.py <model> --profile 20`, `scripts/latency_sweep.py profile`).
+* **Whole-application memory (vww_bench 5):** `INFO` adds `heap_internal_total`, `heap_internal_min_free` (lowest
+  free internal heap since boot, i.e. peak use incl. the arena), `heap_psram_total`, `heap_psram_min_free`,
+  `arena_internal_reserve` (24 KB kept free) and `main_stack_free_min`. Static RAM and the flash image are build-time
+  numbers: `idf.py size --format json2` (saved in `results/firmware/size_espnn.json`, `size_ref.json`).
 * **Two builds:** `build/` with ESP-NN optimized kernels, `build_ref/` with the TFLM portable reference
   kernels (`CONFIG_ESP_TFLITE_MICRO_USE_ESP_NN=n`). Everything else is identical: 240 MHz, QIO flash 80 MHz,
   octal PSRAM 80 MHz, 32 KB I-cache, 64 KB D-cache (64 B lines), `-O2`, no task watchdog, logs at WARN.

@@ -1,0 +1,154 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed25_int8_deploy",
+  "tflite_bytes": 84008,
+  "split": "test",
+  "where": "PC",
+  "interpreter": "tf.lite.Interpreter reference kernels",
+  "io": {
+    "input_shape": [
+      1,
+      96,
+      96,
+      3
+    ],
+    "input_dtype": "int8",
+    "input_scale": 1.0,
+    "input_zero_point": -128,
+    "output_shape": [
+      1,
+      2
+    ],
+    "output_dtype": "int8",
+    "output_scale": 0.07499025762081146,
+    "output_zero_point": -43
+  },
+  "ops": [
+    "CONV_2D",
+    "DEPTHWISE_CONV_2D",
+    "FULLY_CONNECTED",
+    "MAX_POOL_2D",
+    "PAD"
+  ],
+  "output": "logits",
+  "metrics": {
+    "n": 8059,
+    "accuracy": 0.85482,
+    "precision": 0.8923,
+    "recall": 0.78711,
+    "f1": 0.83641,
+    "specificity": 0.91524,
+    "balanced_accuracy": 0.85117,
+    "confusion": {
+      "tp": 2991,
+      "fp": 361,
+      "tn": 3898,
+      "fn": 809
+    },
+    "roc_auc": 0.92669
+  },
+  "vs_float32": {
+    "reference": "test_outputs_float32.csv",
+    "decision_agreement": 0.94813,
+    "flips": 418,
+    "float_correct_int8_wrong": 253,
+    "float_wrong_int8_correct": 165,
+    "accuracy_float32": 0.86574,
+    "accuracy_int8": 0.85482,
+    "accuracy_change_pp": -1.092,
+    "mcnemar_exact_p": 2e-05
+  },
+  "timing_ms": {
+    "load": {
+      "mean": 0.2076,
+      "median": 0.021,
+      "p95": 0.0819,
+      "min": 0.0108,
+      "max": 19.5065
+    },
+    "preprocess": {
+      "mean": 0.1063,
+      "median": 0.0891,
+      "p95": 0.1755,
+      "min": 0.0691,
+      "max": 2.6441
+    },
+    "input_copy": {
+      "mean": 0.0052,
+      "median": 0.0028,
+      "p95": 0.0165,
+      "min": 0.0012,
+      "max": 0.3895
+    },
+    "invoke": {
+      "mean": 7.2723,
+      "median": 5.9752,
+      "p95": 13.4615,
+      "min": 4.9485,
+      "max": 45.0845
+    },
+    "output_copy": {
+      "mean": 0.0074,
+      "median": 0.0033,
+      "p95": 0.0274,
+      "min": 0.0008,
+      "max": 0.1911
+    },
+    "postprocess": {
+      "mean": 0.0422,
+      "median": 0.0232,
+      "p95": 0.1363,
+      "min": 0.0088,
+      "max": 0.7059
+    },
+    "write": {
+      "mean": 0.0016,
+      "median": 0.001,
+      "p95": 0.0048,
+      "min": 0.0003,
+      "max": 0.1289
+    },
+    "grouped": {
+      "data_io": {
+        "mean": 0.2218,
+        "median": 0.0295,
+        "p95": 0.1422,
+        "min": 0.0142,
+        "max": 19.5331
+      },
+      "preprocess": {
+        "mean": 0.1063,
+        "median": 0.0891,
+        "p95": 0.1755,
+        "min": 0.0691,
+        "max": 2.6441
+      },
+      "inference": {
+        "mean": 7.2723,
+        "median": 5.9752,
+        "p95": 13.4615,
+        "min": 4.9485,
+        "max": 45.0845
+      },
+      "postprocess": {
+        "mean": 0.0422,
+        "median": 0.0232,
+        "p95": 0.1363,
+        "min": 0.0088,
+        "max": 0.7059
+      },
+      "total": {
+        "mean": 7.6426,
+        "median": 6.1755,
+        "p95": 14.5528,
+        "min": 5.0473,
+        "max": 48.579
+      }
+    }
+  },
+  "wall_s": 61.6,
+  "env": {
+    "python": "3.12.10",
+    "tensorflow": "2.21.0",
+    "cpu": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel"
+  }
+}
