@@ -2712,6 +2712,58 @@ Val accuracy at equal epochs (48 / 40 / 35): epoch 1 0.745 / 0.657 / 0.600, epoc
   architecture (no b1) trained with the 39 → 40 recipe" – only it separates "pruning from 40" from "a smaller
   architecture with a FitNets start"; (4) the next cut (b3, or channel pruning of b3–b8).
 
+**INT8 (PTQ, deployment form) on the PC and the board (2026-12-23).** `convert_tflite.py --formats int8 --deploy`
+(fixed calibration set); 82,536 B. PC = board: the same decisions on all 8,059 images (8,055 identical outputs, max
+1 LSB). **Board (ESP-NN, vww_bench 5): 23.91 ms** (bench, 50 Invokes; 24.36 ms per image), arena **102,748 B** in
+internal SRAM, model 82,536 B. Profile: depthwise 11.56 ms, CONV 11.95, PAD 0.41, MAX_POOL 0.01, FC 0.01 → 23.94 ms.
+
+| | Float test | INT8 test (PC = board) | INT8 − float | Logit-gap shift | Latency (deploy) |
+|---|---:|---:|---|---:|---:|
+| 40 deploy (PTQ) | 0.8657 | 0.8548 | −1.10 pp | −0.35 | 29.34 ms |
+| 47 (40 deploy + QAT) | 0.8657 | 0.8636 | −0.21 pp | −0.07 | 29.28 ms |
+| **48 (40 without b1, PTQ)** | 0.8540 | **0.8465** | −0.75 pp (178 / 118, p = 6·10⁻⁴) | −0.31 | **23.91 ms** |
+
+48 INT8 against other INT8 models (McNemar, test): 40 deploy PTQ −0.83 pp (409 / 476, p = 0.026), 47 −1.71 pp
+(p = 1·10⁻⁶), 28 −0.92 pp (p = 0.019), 38 −1.36 pp (p = 4·10⁻⁴). By group (INT8): person < 2 % 0.502, 2–10 % 0.765,
+> 10 % 0.865, no person with a tiny person 0.870, clean no person 0.920 (recall 0.807 → 0.770, specificity 0.896 →
+0.915; 258 of the 296 flips are person → no person; 46 ties).
+
+**Analysis.**
+
+* **The latency table predicted the pruned model exactly:** 23.91 ms measured against 29.33 − 5.42 = 23.91 ms
+  predicted from the untrained variants; arena and model size practically unchanged (the largest activations are the
+  48×48 maps of the remaining blocks). Removing b1 = **−18.3 % latency** for −1.15 pp val in float.
+* **PTQ costs the pruned model 0.75 pp, by the same mechanism as for 40:** a shift of the logit gap towards "no
+  person" (−0.31; 40: −0.35) plus rounding noise (logit correlation 0.994), recall −3.7 pp. As for 40, QAT is the
+  expected fix (43/47 removed the shift: −0.07); the pruned model is not deployable as a PTQ model at this accuracy.
+* **On the board the PTQ comparison is −0.83 pp at −18 % latency against 40 deploy PTQ;** the fair comparison for the
+  final pruned model is with 47 (QAT), i.e. after QAT of the best fine-tuned variant (48, 49 or 51 – chosen on val).
+
+### Soft labels of the unpruned model 40 for the KD fine-tuning of the pruned model (notebook 50, 2026-12-23)
+
+Model 40 (float) reproduces notebook 40 exactly (val 0.87026, test 0.86574, identical confusion matrices; test logits
+max |difference| 3.7·10⁻⁵ against `test_outputs_float32.csv`); direct recomputation of views = stored logits
+(7.9·10⁻⁶). 4.6 min for the 32 views of 103,705 images. Output `data/kd/<run 40>_k32_seed25/` (the same layout as the
+teacher's folder), summary in `results/<run 40>/kd_targets_k32.json`.
+
+| | MobileNetV2 160 (teacher of 28, 49) | Model 40 (teacher of 51) |
+|---|---:|---:|
+| Accuracy over the training views | 0.948 | 0.889 |
+| Mean P(true class), T = 1 / T = 4 | 0.916 / 0.759 | 0.836 / **0.671** |
+| Mean \|logit gap\| | 5.81 | 3.52 |
+| Share of images whose decision changes between views | 13.3 % | 29.5 % |
+
+Decision agreement 40 – MobileNetV2 on the views 89.9 % (logit-gap correlation 0.864); on the clean val images 88.6 %.
+By group (accuracy over the views, 40 / MobileNetV2): clean no person 0.925 / 0.975, no person with a tiny person
+0.872 / 0.890, person < 2 % 0.606 / 0.739, 2–10 % 0.863 / 0.939, > 10 % 0.936 / 0.985.
+
+**Analysis.** Model 40 is a weaker and much softer teacher than MobileNetV2: its logit gaps are 40 % smaller, so at
+T = 4 its soft labels give the true class only 0.671 (MobileNetV2 0.759), and it is wrong on 11 % of the training
+views (MobileNetV2 5 %). What it offers instead is the closest possible target for the pruned network – the function
+of the same network with one block more, on the same input (96×96). Notebook 51 uses the recipe of 28 unchanged
+(T 4, α 0.9), so with this teacher the KD term carries less certainty than in 49; whether that matters is what 49 vs
+51 shows.
+
 ### ★ Thesis highlight: a third of the latency was in two operators that compute nothing the network needs (2026-12-23)
 
 > **Finding (the user asked to highlight it).** On the ESP32-S3, about one third of the inference time of every
@@ -2808,6 +2860,8 @@ in the training notebook (not a deployable file).
 | 40 + QAT (notebook 43) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8641** | 0.8857 | 0.8174 | 0.8502 | 0.9058 | 0.9316 | 3106 / 401 / 3858 / 694 |
 | 40 deploy + QAT (notebook 47) @96 | INT8 QAT `.tflite` | PC | **0.8636** | 0.8816 | 0.8211 | 0.8503 | 0.9016 | 0.9314 | 3120 / 419 / 3840 / 680 |
 | 40 deploy + QAT (notebook 47) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8636** | 0.8816 | 0.8211 | 0.8503 | 0.9016 | 0.9314 | 3120 / 419 / 3840 / 680 |
+| 40 without b1 (notebook 48) deploy @96 | INT8 PTQ `.tflite` | PC | 0.8465 | 0.8894 | 0.7703 | 0.8256 | 0.9145 | 0.9211 | 2927 / 364 / 3895 / 873 |
+| 40 without b1 (notebook 48) deploy @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8465 | 0.8894 | 0.7703 | 0.8256 | 0.9145 | 0.9211 | 2927 / 364 / 3895 / 873 |
 | 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | PC | 0.8602 | 0.8909 | 0.8016 | 0.8439 | 0.9124 | 0.9338 | 3046 / 373 / 3886 / 754 |
 | 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8603 | 0.8912 | 0.8016 | 0.8440 | 0.9127 | 0.9338 | 3046 / 372 / 3887 / 754 |
 
@@ -3116,6 +3170,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | **43 (40 + QAT) @96** | INT8 QAT | ESP-NN | **0.8641** | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | **42.86 ms** | 43.39 ms | **103,276 B** | internal SRAM | 87,320 B |
 | 44 (38 + QAT) @96 | INT8 QAT | ESP-NN | 0.8603 | 8058 / 8059 | 8049 / 8059 (max 1 LSB) | 42.86 ms | 43.39 ms | 103,276 B | internal SRAM | 86,824 B |
 | **47 (40 deploy + QAT) @96** | INT8 QAT | ESP-NN | **0.8636** | 8059 / 8059 | 8047 / 8059 (max 1 LSB) | **29.28 ms** | 29.83 ms | **103,244 B** | internal SRAM | 88,224 B |
+| 48 (40 without b1, depth pruning) deploy @96 | INT8 | ESP-NN | 0.8465 | 8059 / 8059 | 8055 / 8059 (max 1 LSB) | **23.91 ms** | 24.36 ms | 102,748 B | internal SRAM | 82,536 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 | 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
 | 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
@@ -3204,6 +3259,7 @@ Flash = size of the `.tflite` model.
 | **40 deploy** (Rescaling folded, MaxPool head; PTQ) | INT8, ESP-NN | 0.8548 | **29.34 ms** | 103,196 B | internal SRAM | 84,008 B |
 | **09 deploy** (Rescaling folded; PTQ) | INT8, ESP-NN | 0.8147 | **13.48 ms** | 85,036 B | internal SRAM | 80,520 B |
 | **★ 47 = 40 deploy + QAT (main model)** | INT8 (QAT), ESP-NN | **0.8636** | **29.28 ms** | 103,244 B | internal SRAM | 88,224 B |
+| 48 = 40 without block b1 (depth pruning, CE fine-tuning; PTQ, float 0.8540) | INT8, ESP-NN | 0.8465 | **23.91 ms** | 102,748 B | internal SRAM | 82,536 B |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |

@@ -1,0 +1,142 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed25",
+  "model_path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed25.keras",
+  "model_dtype": "float32",
+  "model_input": 96,
+  "role": "teacher for the KD fine-tuning of its pruned copy (40 without block b1, notebook 51)",
+  "views_from": "teacher_mobilenetv2_160_seed25_k32_seed25",
+  "k_views": 32,
+  "aug_seed": 25,
+  "param_names": [
+    "flip",
+    "angle",
+    "brightness",
+    "contrast",
+    "saturation"
+  ],
+  "view_application": "stored parameters applied to the 96x96 image (float32 pixels -> VWWAugment.apply), as in kd.KDTrainer.train_step",
+  "n_train": 103705,
+  "row_order": "data/vww_96/id_train.npy (sorted by image_id)",
+  "files": [
+    "aug_params.npy",
+    "logits.npy",
+    "logits_clean.npy",
+    "val_logits_clean.npy",
+    "image_id.npy",
+    "labels.npy"
+  ],
+  "model40_check": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.87026,
+      "precision": 0.89001,
+      "recall": 0.83216,
+      "f1": 0.86011,
+      "specificity": 0.90533,
+      "balanced_accuracy": 0.86874,
+      "confusion": {
+        "tp": 4596,
+        "fp": 568,
+        "tn": 5432,
+        "fn": 927
+      },
+      "roc_auc": 0.94068
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.86574,
+      "precision": 0.88303,
+      "recall": 0.82447,
+      "f1": 0.85275,
+      "specificity": 0.90256,
+      "balanced_accuracy": 0.86352,
+      "confusion": {
+        "tp": 3133,
+        "fp": 415,
+        "tn": 3844,
+        "fn": 667
+      },
+      "roc_auc": 0.9328
+    },
+    "test_logits_max_abs_diff_vs_notebook40": 3.7158203124221245e-05
+  },
+  "summary": {
+    "model40_train_acc_clean": 0.89392,
+    "model40_train_acc_views_mean": 0.88895,
+    "teacher_train_acc_views_mean": 0.94804,
+    "share_images_model40_decision_changes_between_views": 0.29484,
+    "decision_agreement_model40_teacher_views": 0.89855,
+    "mean_p_true_T1": {
+      "model40": 0.8364,
+      "teacher": 0.9161
+    },
+    "mean_p_true_T4": {
+      "model40": 0.671,
+      "teacher": 0.7593
+    },
+    "mean_abs_logit_gap": {
+      "model40": 3.519,
+      "teacher": 5.805
+    },
+    "logit_gap_correlation_model40_teacher": 0.8638,
+    "val_decision_agreement_model40_teacher_clean": 0.8864,
+    "direct_recomputation_max_abs_diff": 7.867813110351562e-06
+  },
+  "by_group": [
+    {
+      "group": "no person, clean",
+      "images": 47466,
+      "teacher_acc_views": 0.9752,
+      "model40_acc_views": 0.9245,
+      "agreement": 0.9185,
+      "teacher_p_true_T4": 0.7199,
+      "model40_p_true_T4": 0.6464
+    },
+    {
+      "group": "no person, tiny person",
+      "images": 6529,
+      "teacher_acc_views": 0.8898,
+      "model40_acc_views": 0.8721,
+      "agreement": 0.8509,
+      "teacher_p_true_T4": 0.6239,
+      "model40_p_true_T4": 0.6044
+    },
+    {
+      "group": "person < 2 %",
+      "images": 7505,
+      "teacher_acc_views": 0.7385,
+      "model40_acc_views": 0.6061,
+      "agreement": 0.7389,
+      "teacher_p_true_T4": 0.6167,
+      "model40_p_true_T4": 0.5548
+    },
+    {
+      "group": "person 2-10 %",
+      "images": 19633,
+      "teacher_acc_views": 0.939,
+      "model40_acc_views": 0.863,
+      "agreement": 0.8821,
+      "teacher_p_true_T4": 0.7966,
+      "model40_p_true_T4": 0.6911
+    },
+    {
+      "group": "person > 10 %",
+      "images": 22572,
+      "teacher_acc_views": 0.9853,
+      "model40_acc_views": 0.9356,
+      "agreement": 0.9377,
+      "teacher_p_true_T4": 0.8963,
+      "model40_p_true_T4": 0.7629
+    }
+  ],
+  "targets_time_min_this_session": 4.6,
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "df7b1a3 add new notebooks"
+  },
+  "session_time_s": 419
+}
