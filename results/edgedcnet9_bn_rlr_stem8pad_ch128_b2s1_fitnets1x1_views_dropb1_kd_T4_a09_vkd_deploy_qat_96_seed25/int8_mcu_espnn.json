@@ -1,0 +1,165 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed25_int8",
+  "where": "ESP32-S3",
+  "variant": "espnn",
+  "board": {
+    "firmware": "vww_bench 5",
+    "idf": "v5.5.6",
+    "esp_nn": true,
+    "cpu_mhz": 240,
+    "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x",
+    "model_bytes": 88440,
+    "model_crc32": 1247477401,
+    "model_ok": true,
+    "model_error": "",
+    "arena_loc": "internal",
+    "arena_size": 253952,
+    "arena_used_bytes": 102796,
+    "input": {
+      "shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "type": "int8",
+      "bytes": 27648,
+      "scale": 1,
+      "zero_point": -128
+    },
+    "output": {
+      "shape": [
+        1,
+        2
+      ],
+      "type": "int8",
+      "bytes": 2,
+      "scale": 0.0709187537,
+      "zero_point": -14
+    },
+    "heap_internal_total": 341380,
+    "heap_internal_free": 57248,
+    "heap_internal_min_free": 57248,
+    "heap_internal_largest": 28672,
+    "heap_psram_total": 8388608,
+    "heap_psram_free": 8368528,
+    "heap_psram_min_free": 8368528,
+    "arena_internal_reserve": 24576,
+    "main_stack_free_min": 14828
+  },
+  "tflite_bytes": 88440,
+  "images": 8059,
+  "arena_mode": "auto",
+  "latency_bench_us": {
+    "n": 50,
+    "mean_us": 23917.6,
+    "min_us": 23912,
+    "max_us": 23929,
+    "std_us": 4.0
+  },
+  "timing_ms": {
+    "load": {
+      "mean": 0.1094,
+      "median": 0.111,
+      "p95": 0.158,
+      "min": 0.037,
+      "max": 0.298
+    },
+    "rx": {
+      "mean": 138.1202,
+      "median": 138.046,
+      "p95": 138.496,
+      "min": 137.876,
+      "max": 140.071
+    },
+    "preprocess": {
+      "mean": 1.1567,
+      "median": 1.156,
+      "p95": 1.162,
+      "min": 1.156,
+      "max": 1.162
+    },
+    "invoke": {
+      "mean": 24.4492,
+      "median": 24.441,
+      "p95": 24.468,
+      "min": 24.411,
+      "max": 25.364
+    },
+    "postprocess": {
+      "mean": 0.032,
+      "median": 0.032,
+      "p95": 0.033,
+      "min": 0.027,
+      "max": 0.06
+    },
+    "link": {
+      "mean": 3.7388,
+      "median": 3.894,
+      "p95": 4.677,
+      "min": 1.764,
+      "max": 5.727
+    },
+    "grouped": {
+      "preprocess": {
+        "mean": 1.1567,
+        "median": 1.156,
+        "p95": 1.162,
+        "min": 1.156,
+        "max": 1.162
+      },
+      "inference": {
+        "mean": 24.4492,
+        "median": 24.441,
+        "p95": 24.468,
+        "min": 24.411,
+        "max": 25.364
+      },
+      "postprocess": {
+        "mean": 0.032,
+        "median": 0.032,
+        "p95": 0.033,
+        "min": 0.027,
+        "max": 0.06
+      },
+      "total": {
+        "mean": 167.6063,
+        "median": 167.736,
+        "p95": 168.6281,
+        "min": 165.454,
+        "max": 170.158
+      },
+      "data_io": {
+        "mean": 141.9684,
+        "median": 142.096,
+        "p95": 142.9832,
+        "min": 139.819,
+        "max": 144.503
+      }
+    }
+  },
+  "wall_s": 1351.1,
+  "match_pc": {
+    "identical_images": 8049,
+    "images": 8059,
+    "same_decision": 8059,
+    "max_abs_diff_lsb": 1
+  },
+  "postprocess_matches_pc_rule": true,
+  "metrics": {
+    "n": 8059,
+    "accuracy": 0.86859,
+    "precision": 0.8642,
+    "recall": 0.85579,
+    "f1": 0.85998,
+    "specificity": 0.88002,
+    "balanced_accuracy": 0.8679,
+    "confusion": {
+      "tp": 3252,
+      "fp": 511,
+      "tn": 3748,
+      "fn": 548
+    },
+    "roc_auc": 0.9386
+  }
+}

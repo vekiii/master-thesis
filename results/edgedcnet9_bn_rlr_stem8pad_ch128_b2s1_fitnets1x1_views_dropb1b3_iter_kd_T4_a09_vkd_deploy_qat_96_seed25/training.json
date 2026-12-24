@@ -1,0 +1,246 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student of 40 without blocks b1 and b3, Hinton KD fine-tuning from MobileNetV2 160 (notebook 53), deployment variant + QAT INT8",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25",
+    "qat": {
+      "tool": "tensorflow-model-optimization quantize_model, default 8-bit scheme",
+      "rescaling": "output-only quantize config (quant.OutputQuantizeConfig)",
+      "weights": "int8 per channel",
+      "activations": "int8, moving-average ranges",
+      "init": "trained notebook 53 weights"
+    },
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "trained edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "removed_blocks": [
+      1,
+      3
+    ],
+    "head": "MaxPool2D(6x6) -> Flatten -> Dropout -> Dense(2) logits (deployment variant of GlobalMaxPooling2D)",
+    "deploy_variant": "src/models.deploy_variant: Rescaling(1/255) folded into the stem kernel, GMP -> MaxPool2D",
+    "input_preprocessing": "Rescaling(1/255) inside the model",
+    "params": 39218,
+    "params_deployed": 36770,
+    "bn_channels": 816,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25.qat.weights.h5",
+    "int8_tflite": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25_int8.tflite"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.0001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 4,
+      "min_lr": 1e-06
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "Hinton KD: alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE (as the base model 53)",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator"
+    },
+    "note": "test_outputs_float32.csv and metrics_float32 = the QAT Keras model (fake quantization in float32)",
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 10,
+      "min_delta": 0.001,
+      "val_loss": "KD loss (alpha * T^2 * KL + (1 - alpha) * CE) on the clean val images, teacher logits of the clean val images"
+    },
+    "augmentation": {
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": false
+  },
+  "training": {
+    "epochs_run": 19,
+    "best_epoch": 9,
+    "best_val_loss": 0.74097,
+    "best_val_acc": 0.86123,
+    "best_val_ce": 0.3542,
+    "mean_epoch_time_s": 41.2,
+    "total_train_time_min": 13.0,
+    "lr_at_best_epoch": 4.999999873689376e-05,
+    "final_lr": 1.249999968422344e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 6,
+        "lr": 4.999999873689376e-05
+      },
+      {
+        "after_epoch": 13,
+        "lr": 2.499999936844688e-05
+      },
+      {
+        "after_epoch": 17,
+        "lr": 1.249999968422344e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.85993,
+      "precision": 0.86014,
+      "recall": 0.84519,
+      "f1": 0.8526,
+      "specificity": 0.8735,
+      "balanced_accuracy": 0.85935,
+      "confusion": {
+        "tp": 4668,
+        "fp": 759,
+        "tn": 5241,
+        "fn": 855
+      },
+      "roc_auc": 0.93568
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.8547,
+      "precision": 0.8573,
+      "recall": 0.83,
+      "f1": 0.84343,
+      "specificity": 0.87673,
+      "balanced_accuracy": 0.85337,
+      "confusion": {
+        "tp": 3154,
+        "fp": 525,
+        "tn": 3734,
+        "fn": 646
+      },
+      "roc_auc": 0.93004
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.85993,
+      "mean_confidence": 0.91145,
+      "ece": 0.05152,
+      "nll": 0.3542
+    },
+    "test": {
+      "accuracy": 0.8547,
+      "mean_confidence": 0.9094,
+      "ece": 0.0547,
+      "nll": 0.36731
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.87269,
+    "student_right_teacher_wrong": 194,
+    "student_wrong_teacher_right": 832
+  },
+  "int8_tflite": {
+    "source": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25.qat.weights.h5",
+    "tflite": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25_int8.tflite",
+    "format": "int8 (QAT)",
+    "bytes": 85240,
+    "params_deployed": 36770,
+    "output": "logits",
+    "io": {
+      "input_shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "input_dtype": "int8",
+      "input_scale": 1.0,
+      "input_zero_point": -128,
+      "output_shape": [
+        1,
+        2
+      ],
+      "output_dtype": "int8",
+      "output_scale": 0.07167112082242966,
+      "output_zero_point": -11
+    },
+    "ops": [
+      "CONV_2D",
+      "DEPTHWISE_CONV_2D",
+      "DEQUANTIZE",
+      "FULLY_CONNECTED",
+      "MAX_POOL_2D",
+      "PAD",
+      "QUANTIZE",
+      "RESHAPE"
+    ],
+    "float_tensors": 0,
+    "convert_time_s": 28.5,
+    "calib_check": {
+      "images": 1500,
+      "decision_agreement": 0.9913,
+      "max_abs_p_person_diff": 0.159827,
+      "mean_abs_p_person_diff": 0.007702
+    }
+  },
+  "base_float_val_check": {
+    "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25",
+    "val_accuracy": 0.85828
+  },
+  "deploy_variant_check": {
+    "max_abs_logit_diff_vs_original_val": 1.1920928955078125e-05,
+    "removed_layer_types": [
+      "GlobalMaxPooling2D",
+      "Rescaling"
+    ]
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "c3256a8 Add training results and visualizations for EdgeDCNet9 model with depth pruning"
+  },
+  "session_time_s": 979
+}
