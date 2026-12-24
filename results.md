@@ -2926,7 +2926,7 @@ McNemar (test): 49 336 / 382 (−0.57 pp, p = 0.093); 40 398 / 464 (−0.82 pp, 
 Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25`: recipe of 52
 from the weights of 53. 19 epochs (best 9, LR 5e-5), 13 min; deployment form vs 53 on val: max |Δ logit| 1.2·10⁻⁵. INT8
 `.tflite` 85,240 B, no float tensors, no MUL / REDUCE_MAX; QAT Keras vs INT8 99.1 % equal decisions on the calibration
-images. The numbers are the **QAT Keras model** (fake quantization); the INT8 file is not evaluated yet.
+images. The table is the **QAT Keras model** (fake quantization); the INT8 file follows after the analysis.
 
 | | Val acc | Test acc | Precision | Recall | Spec. | ROC AUC | ECE |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -2940,7 +2940,28 @@ McNemar (test): 53 120 / 143 (−0.29 pp, p = 0.17); 52 QAT Keras 319 / 419 (−
 **Analysis.** QAT again costs nothing measurable (test −0.29 pp, val +0.16 pp against 53) and shifts nothing towards "no
 person" (mean logit gap +0.07). Under the same treatment the second removed block costs 1.1 pp on val and 1.2 pp on test
 against 52, now clearly outside McNemar noise, for an expected further −5.4 ms (~18.5 ms). The model stays at the 85 %
-goal with little margin (0.8547 simulated; 95 % interval of a single test accuracy ±0.8 pp), so the INT8 file decides.
+goal with little margin (0.8547 simulated; 95 % interval of a single test accuracy ±0.8 pp).
+
+**INT8 file (2026-12-24).** PC 0.8548; ESP32-S3 (ESP-NN, vww_bench 5) identical decisions on all 8,059 images (outputs
+identical on 8,049, max 1 LSB). **Latency 18.30 ms** (bench, 50 Invokes; 18.84 ms per image; predicted 18.45 ms from the
+two separately measured block removals), arena 105,340 B in internal SRAM, model 85,240 B.
+
+| INT8 on the board | Test acc | Recall | Spec. | Missed persons | False alarms | Latency |
+|---|---:|---:|---:|---:|---:|---:|
+| 47 (no block removed) | 0.8636 | 0.821 | 0.902 | 680 | 419 | 29.28 ms |
+| 52 (without b1) | 0.8686 | 0.856 | 0.880 | 548 | 511 | 23.92 ms |
+| **54 (without b1, b3)** | **0.8548** | 0.832 | 0.875 | 637 | 533 | **18.30 ms** |
+| 09 deploy (PTQ) | 0.8147 | – | – | – | – | 13.48 ms |
+
+McNemar (test, 54 INT8 against): 52 INT8 320 / 431 (−1.38 pp, p = 6·10⁻⁵); 47 INT8 433 / 504 (−0.88, p = 0.022); 28 INT8
+450 / 457 (−0.09, p = 0.84); 48 INT8 527 / 460 (+0.83, p = 0.036); 12b INT8 660 / 432 (+2.83, p = 5·10⁻¹²); 09 INT8 782 / 459
+(+4.01, p = 4·10⁻²⁰); float 53 115 / 137 (−0.27, p = 0.19); assistant 16 (float) 515 / 528 (−0.16, p = 0.71).
+
+* **Same accuracy as 28 INT8 at 43 % of its latency** (18.30 vs 42.79 ms): deployment form −13.5 ms, two blocks −11 ms.
+* **The price of the second block on the board is 1.38 pp for 5.62 ms** (~0.25 pp per ms); the first block cost nothing
+  measurable for 5.36 ms. The loss is spread over persons of every size (89 more missed persons, 22 more false alarms than 52).
+* **54 is the fast option at the 85 % goal, 52 stays the main model.** One seed: 0.8548 is only 0.5 pp above the goal, about
+  the size of a seed difference, so another seed could land below 85 %.
 
 ### Channel pruning: pre-check of the method on model 49 (2026-12-24, before notebook 55, no training)
 
@@ -2966,6 +2987,50 @@ random subset of 2,000 val images (model 49: 0.871). Widths = channels of b2…b
   halves choose different widths for b4 / b5; the notebook uses all ~103,700 training images.
 * Checks: per-image score = γ·∂L/∂γ + β·∂L/∂β (max diff 5·10⁻⁶); the cut network equals the original with the same channels
   switched off (max |Δ logit| 1·10⁻⁶).
+
+### Channel pruning 1: model 49 with −10 % latency, Taylor on BN, KD fine-tuning (notebook 55, 2026-12-24)
+
+Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chtaylor10_kd_T4_a09_vkd_96_seed25`: 49 (without b1) with
+channels removed in two rounds (`src/pruning.py`; scores from all 103,705 training images, 44 s and 24 s), 5 epochs of
+fine-tuning in between, then the full recipe of 49. Final widths b2…b9 16-16-24-24-48-48-64-64 (49: 16-16-32-32-64-64-128-128):
+**15,106 deployed parameters (−59 %), 3.53 M MACs (−29 %), predicted latency 21.5 ms (−10 %; not measured yet).**
+101 epochs (best 81, LR 6.3e-5; reductions after 20, 44, 56, 67, 89, 97), 43 s/epoch, 72 min.
+
+| Round | Widths b2…b9 | Predicted saving | Val before fine-tuning | 5 random choices, same widths | Val after |
+|---|---|---:|---:|---|---:|
+| 1 | 16-16-32-32-64-48-64-96 | 1.24 ms | 0.8281 | 0.536–0.649 | 0.8589 (5 epochs) |
+| 2 | 16-16-24-24-48-48-64-64 | 2.41 ms | 0.6983 | 0.521–0.542 | **0.8661** (full recipe) |
+
+| | Latency (deployment, INT8) | Params | Val acc | Test acc | Precision | Recall | Spec. | ROC AUC | ECE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 49 (without b1) | 23.9 ms | 37,202 | 0.8739 | 0.8633 | 0.861 | 0.847 | 0.877 | 0.937 | 0.049 |
+| **55 (49 with fewer channels)** | ~21.5 ms (predicted) | 15,106 | 0.8661 | 0.8588 | 0.853 | 0.847 | 0.869 | 0.933 | 0.052 |
+| 53 (without b1, b3) | 18.3 ms | 36,770 | 0.8583 | 0.8576 | 0.863 | 0.829 | 0.883 | 0.931 | – |
+
+McNemar (test): 49 309 / 345 (−0.45 pp, p = 0.17); 53 409 / 399 (+0.12 pp, p = 0.75); 40 414 / 470 (−0.69 pp, p = 0.064);
+48 462 / 423 (+0.48 pp, p = 0.20); 28 426 / 406 (+0.25 pp, p = 0.51).
+
+| Group (test accuracy) | n | 55 | 49 | 53 | 40 |
+|---|---:|---:|---:|---:|---:|
+| person, largest < 2 % | 584 | 0.596 | 0.601 | 0.580 | 0.579 |
+| person, 2–10 % | 1,465 | 0.857 | 0.848 | 0.831 | 0.818 |
+| person, > 10 % | 1,751 | 0.922 | 0.929 | 0.910 | 0.911 |
+| no person, tiny person | 501 | 0.752 | 0.766 | 0.768 | 0.842 |
+| no person, clean | 3,758 | 0.885 | 0.892 | 0.898 | 0.911 |
+
+**Analysis.**
+
+* **59 % of the parameters go for 0.78 pp of val accuracy** (test −0.45 pp, p = 0.17), but they bring only ~10 % of the
+  latency: 29 % fewer MACs are worth 2.4 ms, because most of the time is spent in the 48×48 blocks, whose channels stay.
+* **Per millisecond, channel pruning is not better than removing a block.** Val cost 0.32 pp/ms here, 0.29 pp/ms for b3 (53);
+  the val value on the line between 49 and 53 at 21.5 ms is 0.8670, model 55 has 0.8661. The two routes are equal within
+  the noise of one seed; the bar set before the run (~0.867) was narrowly missed.
+* **The loss is in the fit:** training accuracy at the best epoch ~0.868 vs 0.881 for 49, with a train–val gap close to
+  zero. On test the missed persons are unchanged (582 vs 580); the false alarms grow (556 vs 522).
+* **Taylor keeps the function much better than a random choice before training** (0.828 vs at most 0.649; 0.698 vs at most
+  0.542), and both halves of the images choose the same widths. Whether the advantage survives the fine-tuning is not
+  known: it needs a random-channel run with the same widths and the same schedule.
+* One seed; 55 has had one more training round than 49. INT8 and the board latency are not measured.
 
 ### Soft labels of the unpruned model 40 for the KD fine-tuning of the pruned model (notebook 50, 2026-12-23)
 
@@ -3080,6 +3145,7 @@ in the training notebook (not a deployable file).
 | 49 + QAT, deployment form (notebook 52, fake quantization) @96 | QAT Keras | Colab T4 | 0.8671 | 0.8626 | 0.8542 | 0.8584 | 0.8786 | 0.9383 | 3246 / 517 / 3742 / 554 |
 | 40 without blocks b1 and b3, KD fine-tuning (notebook 53) @96 | Keras float32 | Colab T4 | 0.8576 | 0.8635 | 0.8289 | 0.8459 | 0.8831 | 0.9312 | 3150 / 498 / 3761 / 650 |
 | 53 + QAT, deployment form (notebook 54, fake quantization) @96 | QAT Keras | Colab T4 | 0.8547 | 0.8573 | 0.8300 | 0.8434 | 0.8767 | 0.9300 | 3154 / 525 / 3734 / 646 |
+| 49 with channel pruning, 15,106 parameters, KD fine-tuning (notebook 55) @96 | Keras float32 | Colab T4 | 0.8588 | 0.8527 | 0.8468 | 0.8498 | 0.8695 | 0.9334 | 3218 / 556 / 3703 / 582 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | FP32 `.tflite` | PC | 0.8563 | 0.8536 | 0.8392 | 0.8463 | 0.8716 | 0.9316 | 3189 / 547 / 3712 / 611 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | PC | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
 | EdgeDCNet9 block 2 stride 1 + Hinton KD (28) @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8557 | 0.8627 | 0.8253 | 0.8436 | 0.8828 | 0.9284 | 3136 / 499 / 3760 / 664 |
@@ -3097,6 +3163,8 @@ in the training notebook (not a deployable file).
 | 40 without b1 (notebook 48) deploy @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8465 | 0.8894 | 0.7703 | 0.8256 | 0.9145 | 0.9211 | 2927 / 364 / 3895 / 873 |
 | 49 deploy + QAT, without b1 (notebook 52) @96 | INT8 QAT `.tflite` | PC | **0.8686** | 0.8642 | 0.8558 | 0.8600 | 0.8800 | 0.9386 | 3252 / 511 / 3748 / 548 |
 | 49 deploy + QAT, without b1 (notebook 52) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8686** | 0.8642 | 0.8558 | 0.8600 | 0.8800 | 0.9386 | 3252 / 511 / 3748 / 548 |
+| 53 deploy + QAT, without b1 and b3 (notebook 54) @96 | INT8 QAT `.tflite` | PC | 0.8548 | 0.8558 | 0.8324 | 0.8439 | 0.8749 | 0.9301 | 3163 / 533 / 3726 / 637 |
+| 53 deploy + QAT, without b1 and b3 (notebook 54) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8548 | 0.8558 | 0.8324 | 0.8439 | 0.8749 | 0.9301 | 3163 / 533 / 3726 / 637 |
 | 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | PC | 0.8602 | 0.8909 | 0.8016 | 0.8439 | 0.9124 | 0.9338 | 3046 / 373 / 3886 / 754 |
 | 38 + QAT (notebook 44) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8603 | 0.8912 | 0.8016 | 0.8440 | 0.9127 | 0.9338 | 3046 / 372 / 3887 / 754 |
 
@@ -3105,7 +3173,7 @@ EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407. 09 architecture + FitNets 1×1 start without KD (42): accuracy 0.8300, F1 0.8175, ROC AUC 0.909. FitNets 1×1 start without KD, seed 26 (46): accuracy 0.8668, F1 0.8561, ROC AUC 0.9383. 40 without block b1, CE fine-tuning (48): accuracy 0.8588, F1 0.8476, ROC AUC 0.9351. 40 without block b1, KD fine-tuning from MobileNetV2 160 (49): accuracy 0.8739, F1 0.8674, ROC AUC 0.9443. 40 without block b1, KD fine-tuning from the unpruned 40 (51): accuracy 0.8672, F1 0.8577, ROC AUC 0.9385. 49 + QAT (52, QAT Keras): accuracy 0.8709, F1 0.8644, ROC AUC 0.9439. 40 without blocks b1 and b3, KD fine-tuning (53): accuracy 0.8583, F1 0.8509, ROC AUC 0.9361. 53 + QAT (54, QAT Keras): accuracy 0.8599, F1 0.8526, ROC AUC 0.9357.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407. 09 architecture + FitNets 1×1 start without KD (42): accuracy 0.8300, F1 0.8175, ROC AUC 0.909. FitNets 1×1 start without KD, seed 26 (46): accuracy 0.8668, F1 0.8561, ROC AUC 0.9383. 40 without block b1, CE fine-tuning (48): accuracy 0.8588, F1 0.8476, ROC AUC 0.9351. 40 without block b1, KD fine-tuning from MobileNetV2 160 (49): accuracy 0.8739, F1 0.8674, ROC AUC 0.9443. 40 without block b1, KD fine-tuning from the unpruned 40 (51): accuracy 0.8672, F1 0.8577, ROC AUC 0.9385. 49 + QAT (52, QAT Keras): accuracy 0.8709, F1 0.8644, ROC AUC 0.9439. 40 without blocks b1 and b3, KD fine-tuning (53): accuracy 0.8583, F1 0.8509, ROC AUC 0.9361. 53 + QAT (54, QAT Keras): accuracy 0.8599, F1 0.8526, ROC AUC 0.9357; 49 with channel pruning (55): accuracy 0.8661, F1 0.8595, ROC AUC 0.9405.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.
@@ -3407,6 +3475,7 @@ which are compared image by image with the same `.tflite` in the PC interpreter 
 | **47 (40 deploy + QAT) @96** | INT8 QAT | ESP-NN | **0.8636** | 8059 / 8059 | 8047 / 8059 (max 1 LSB) | **29.28 ms** | 29.83 ms | **103,244 B** | internal SRAM | 88,224 B |
 | 48 (40 without b1, depth pruning) deploy @96 | INT8 | ESP-NN | 0.8465 | 8059 / 8059 | 8055 / 8059 (max 1 LSB) | **23.91 ms** | 24.36 ms | 102,748 B | internal SRAM | 82,536 B |
 | **52 (49 deploy + QAT, without b1) @96** | INT8 QAT | ESP-NN | **0.8686** | 8059 / 8059 | 8049 / 8059 (max 1 LSB) | **23.92 ms** | 24.45 ms | **102,796 B** | internal SRAM | 88,440 B |
+| **54 (53 deploy + QAT, without b1 and b3) @96** | INT8 QAT | ESP-NN | **0.8548** | 8059 / 8059 | 8049 / 8059 (max 1 LSB) | **18.30 ms** | 18.84 ms | **105,340 B** | internal SRAM | 85,240 B |
 | Teacher MobileNetV2 1.0 @160 | INT8 | ESP-NN | 0.9309 | 8059 / 8059 | 8058 / 8059 (max 1 LSB) | 660.59 ms | 661.23 ms | 942,092 B | PSRAM | 2,719,536 B |
 | 28 @96 | FP32 | TFLM reference (float) | – (bench only) | 1 / 1 | max diff 2.7·10⁻⁶ | 813.03 ms | – | 318,456 B | PSRAM | 169,692 B |
 | 28 @96 | INT8 | TFLM reference | – (bench only) | 1 / 1 | 1 / 1 | 2,566.59 ms | – | 87,932 B | internal SRAM | 82,936 B |
@@ -3497,6 +3566,7 @@ Flash = size of the `.tflite` model.
 | **47 = 40 deploy + QAT** (main model until 2026-12-24) | INT8 (QAT), ESP-NN | **0.8636** | **29.28 ms** | 103,244 B | internal SRAM | 88,224 B |
 | 48 = 40 without block b1 (depth pruning, CE fine-tuning; PTQ, float 0.8540) | INT8, ESP-NN | 0.8465 | **23.91 ms** | 102,748 B | internal SRAM | 82,536 B |
 | **★ 52 = 40 without block b1 (depth pruning, KD fine-tuning), deploy + QAT (main model)** | INT8 (QAT), ESP-NN | **0.8686** | **23.92 ms** | 102,796 B | internal SRAM | 88,440 B |
+| **54 = 40 without blocks b1 and b3 (KD fine-tuning), deploy + QAT (fast option)** | INT8 (QAT), ESP-NN | **0.8548** | **18.30 ms** | 105,340 B | internal SRAM | 85,240 B |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
 | Teacher MobileNetV2 1.0 @160 | INT8, ESP-NN | 0.9309 | 660.59 ms | 942,092 B | PSRAM | 2,719,536 B |
