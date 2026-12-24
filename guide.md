@@ -103,6 +103,7 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 53 `53_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2` | T4 GPU, ~1.5–2 h (estimate) | 49, 11/12b | Depth pruning step 2: b3 removed from 49, KD fine-tuning (run `..._b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_96_seed25`) |
 | 54 `54_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy` | T4 GPU, ~20–30 min (estimate) | 53, 11/12b | QAT of the deployment form of 53 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1b3_iter_kd_T4_a09_vkd_deploy_qat_96_seed25`); writes `<run>_int8.tflite` (then `eval_tflite.py`, `mcu_run.py`) |
 | 55 `55_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_mnv2` | T4 GPU, ~1.5–2 h (estimate) | 49, 11/12b, push (`src/pruning.py`) | Channel pruning step 1: −2.4 ms predicted, two rounds, KD fine-tuning (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chtaylor10_kd_T4_a09_vkd_96_seed25`); then `convert_tflite.py --deploy` or a QAT notebook |
+| 56 `56_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_random_kd_mnv2` | T4 GPU, ~1.5 h | 49, 11/12b (nothing new to push after 55) | Random-channel control of 55, same widths and schedule (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chrandom10_kd_T4_a09_vkd_96_seed25`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
