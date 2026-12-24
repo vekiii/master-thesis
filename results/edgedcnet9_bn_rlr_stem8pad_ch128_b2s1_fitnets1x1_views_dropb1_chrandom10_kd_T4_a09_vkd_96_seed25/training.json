@@ -1,0 +1,345 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chrandom10_kd_T4_a09_vkd_96_seed25",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student of 40 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels b2..b9 16-16-24-24-48-48-64-64, strides 1-1-1-2-1-2-1-2-1, GMP head) without block b1 (depth pruning) and with channel pruning (random channels, layer widths of notebook 55), Hinton KD fine-tuning from MobileNetV2 160 on the stored views",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "trained model 49 (edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed25), pruned channels cut in 2 rounds",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      24,
+      24,
+      48,
+      48,
+      64,
+      64
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "removed_blocks": [
+      1
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits (MaxPool2D in the deployment form)",
+    "input_preprocessing": "Rescaling(1/255) inside the model (folded into the stem at deployment)",
+    "params": 16786,
+    "params_deployed": 15106,
+    "bn_channels": 560,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chrandom10_kd_T4_a09_vkd_96_seed25.keras"
+  },
+  "pruning": {
+    "type": "structured, channels (outputs of the 1x1 convolutions b2..b9)",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed25",
+    "criterion": "none: channels drawn uniformly at random in every layer (control of notebook 55)",
+    "selection_seed": 25,
+    "threshold": "layer widths fixed to those chosen by notebook 55 (global Taylor search with the measured latency)",
+    "cost": "measured ESP32-S3 latency (results/latency_sweep/latency_espnn_deploy.csv)",
+    "savings_ms": {
+      "2": {
+        "16": 0.0,
+        "8": 0.221
+      },
+      "3": {
+        "16": 0.0,
+        "8": 0.946
+      },
+      "4": {
+        "32": 0.0,
+        "16": 1.461,
+        "24": 0.257
+      },
+      "5": {
+        "32": 0.0,
+        "16": 0.895,
+        "24": 0.283
+      },
+      "6": {
+        "64": 0.0,
+        "32": 0.87,
+        "48": 0.445
+      },
+      "7": {
+        "64": 0.0,
+        "32": 0.604,
+        "48": 0.329
+      },
+      "8": {
+        "128": 0.0,
+        "64": 0.72,
+        "96": 0.436,
+        "112": 0.079
+      },
+      "9": {
+        "128": 0.0,
+        "64": 0.374,
+        "96": 0.191,
+        "112": 0.095
+      }
+    },
+    "val_base_model_49": {
+      "accuracy": 0.8739,
+      "recall": 0.86022,
+      "specificity": 0.8865
+    },
+    "predicted_latency_ms": 21.51,
+    "rounds": [
+      {
+        "round": 1,
+        "scored_images": 103705,
+        "widths_before": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 64,
+          "8": 128,
+          "9": 128
+        },
+        "widths": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 48,
+          "8": 64,
+          "9": 96
+        },
+        "predicted_saving_ms": 1.24,
+        "removed_importance": 7.581324997407209,
+        "removed_importance_taylor_same_widths": 1.5646264525970435,
+        "total_importance": 846.0948659749487,
+        "share_of_kept_channels_also_kept_by_taylor": {
+          "7": 0.792,
+          "8": 0.5,
+          "9": 0.75
+        },
+        "scoring_time_s": 28,
+        "mask_check_max_abs_logit_diff": 4.76837158203125e-07,
+        "val_before_finetuning": {
+          "accuracy": 0.57763,
+          "recall": 0.11896,
+          "specificity": 0.99983
+        },
+        "short_finetuning": {
+          "epochs": 5,
+          "best_epoch": 5,
+          "val_after": {
+            "accuracy": 0.84518,
+            "recall": 0.85008,
+            "specificity": 0.84067
+          }
+        }
+      },
+      {
+        "round": 2,
+        "scored_images": 103705,
+        "widths_before": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 48,
+          "8": 64,
+          "9": 96
+        },
+        "widths": {
+          "2": 16,
+          "3": 16,
+          "4": 24,
+          "5": 24,
+          "6": 48,
+          "7": 48,
+          "8": 64,
+          "9": 64
+        },
+        "predicted_saving_ms": 2.408,
+        "removed_importance": 223.15430746192442,
+        "removed_importance_taylor_same_widths": 11.536813005146076,
+        "total_importance": 1958.33707801218,
+        "share_of_kept_channels_also_kept_by_taylor": {
+          "4": 0.75,
+          "5": 0.75,
+          "6": 0.75,
+          "9": 0.688
+        },
+        "scoring_time_s": 24,
+        "mask_check_max_abs_logit_diff": 4.76837158203125e-07,
+        "val_before_finetuning": {
+          "accuracy": 0.5207,
+          "recall": 0.0,
+          "specificity": 1.0
+        }
+      }
+    ],
+    "finetuning": "5 epochs between the rounds, then the full training recipe of 40 from the pruned weights, loss = the KD recipe of 28 (T 4, alpha 0.9, teacher MobileNetV2 160; Adam 1e-3, LR plateau, early stopping on the val KD loss)"
+  },
+  "config": {
+    "seed": 25,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": null,
+      "fitnets": null
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "the training loss (alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE) on the clean val images"
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (as 28)",
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 79,
+    "best_epoch": 59,
+    "best_val_loss": 0.72557,
+    "best_val_acc": 0.86575,
+    "best_val_ce": 0.34055,
+    "best_val_kd": 0.76835,
+    "best_val_at": null,
+    "mean_epoch_time_s": 42.5,
+    "total_train_time_min": 56.0,
+    "lr_at_best_epoch": 6.25000029685907e-05,
+    "final_lr": 1.5625000742147677e-05,
+    "lr_reductions": [
+      {
+        "after_epoch": 21,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 34,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 44,
+        "lr": 0.0001250000059371814
+      },
+      {
+        "after_epoch": 58,
+        "lr": 6.25000029685907e-05
+      },
+      {
+        "after_epoch": 67,
+        "lr": 3.125000148429535e-05
+      },
+      {
+        "after_epoch": 75,
+        "lr": 1.5625000742147677e-05
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.86575,
+      "precision": 0.87467,
+      "recall": 0.8403,
+      "f1": 0.85714,
+      "specificity": 0.88917,
+      "balanced_accuracy": 0.86474,
+      "confusion": {
+        "tp": 4641,
+        "fp": 665,
+        "tn": 5335,
+        "fn": 882
+      },
+      "roc_auc": 0.93754
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.85929,
+      "precision": 0.86243,
+      "recall": 0.83474,
+      "f1": 0.84836,
+      "specificity": 0.88119,
+      "balanced_accuracy": 0.85796,
+      "confusion": {
+        "tp": 3172,
+        "fp": 506,
+        "tn": 3753,
+        "fn": 628
+      },
+      "roc_auc": 0.93049
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.86575,
+      "mean_confidence": 0.9109,
+      "ece": 0.04516,
+      "nll": 0.34055
+    },
+    "test": {
+      "accuracy": 0.85929,
+      "mean_confidence": 0.90848,
+      "ece": 0.04919,
+      "nll": 0.35938
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.88001,
+    "student_right_teacher_wrong": 183,
+    "student_wrong_teacher_right": 784
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "c2b1565 Implement structural updates and optimizations across multiple modules"
+  },
+  "session_time_s": 4298
+}
