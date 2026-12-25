@@ -116,6 +116,8 @@ MyDrive/master_rad/
 | 55 | [55_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_mnv2.ipynb](notebooks/55_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_mnv2.ipynb) | T4 GPU | Channel pruning step 1 of 49 (`src/pruning.py`): Taylor importance on BN, global choice of the layer widths with the measured ESP32-S3 latency as the budget (−10 %), two rounds, KD fine-tuning (recipe of 49) |
 | 56 | [56_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_random_kd_mnv2.ipynb](notebooks/56_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_random_kd_mnv2.ipynb) | T4 GPU | Control of 55: the same layer widths and schedule, but the kept channels are drawn at random (does the Taylor criterion matter after fine-tuning?) |
 | 57 | [57_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy.ipynb](notebooks/57_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy.ipynb) | T4 GPU | QAT (recipe of 52) of the channel-pruned model 55 in the deployment form; writes the INT8 `.tflite` |
+| 58 | [58_train_edgedcnet9_b2s1_nob1_fitnets1x1_hint.ipynb](notebooks/58_train_edgedcnet9_b2s1_nob1_fitnets1x1_hint.ipynb) | T4 GPU | Control of the depth pruning: the network without block b1 trained from the start, FitNets stage 1 (recipe of 39) |
+| 59 | [59_train_edgedcnet9_b2s1_nob1_fitnets1x1_views_ce.ipynb](notebooks/59_train_edgedcnet9_b2s1_nob1_fitnets1x1_views_ce.ipynb) | T4 GPU | Stage 2 (CE, recipe of 40) from the weights of 58; compare with the pruned model 48 |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
