@@ -118,6 +118,8 @@ MyDrive/master_rad/
 | 57 | [57_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy.ipynb](notebooks/57_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy.ipynb) | T4 GPU | QAT (recipe of 52) of the channel-pruned model 55 in the deployment form; writes the INT8 `.tflite` |
 | 58 | [58_train_edgedcnet9_b2s1_nob1_fitnets1x1_hint.ipynb](notebooks/58_train_edgedcnet9_b2s1_nob1_fitnets1x1_hint.ipynb) | T4 GPU | Control of the depth pruning: the network without block b1 trained from the start, FitNets stage 1 (recipe of 39) |
 | 59 | [59_train_edgedcnet9_b2s1_nob1_fitnets1x1_views_ce.ipynb](notebooks/59_train_edgedcnet9_b2s1_nob1_fitnets1x1_views_ce.ipynb) | T4 GPU | Stage 2 (CE, recipe of 40) from the weights of 58; compare with the pruned model 48 |
+| 60 | [60_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed26.ipynb](notebooks/60_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed26.ipynb) | T4 GPU | 49 with seed 26: model 46 (= 40 with seed 26) without block b1, KD fine-tuning from MobileNetV2 160 |
+| 61 | [61_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed26.ipynb](notebooks/61_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed26.ipynb) | T4 GPU | 52 with seed 26: QAT of 60 in the deployment form; seed spread of the main model |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
