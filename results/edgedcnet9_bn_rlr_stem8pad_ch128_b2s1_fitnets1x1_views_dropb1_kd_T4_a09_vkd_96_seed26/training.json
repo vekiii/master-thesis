@@ -1,0 +1,211 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed26",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student of 40 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels 8-16-16-32-32-64-64-128-128, strides 1-1-1-2-1-2-1-2-1, GMP head) without block(s) b1 (depth pruning), Hinton KD fine-tuning from MobileNetV2 160 on the stored views",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "trained model 46 = 40 with seed 26 (edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed26) without the removed blocks",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      32,
+      32,
+      64,
+      64,
+      128,
+      128
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "removed_blocks": [
+      1
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits (MaxPool2D in the deployment form)",
+    "input_preprocessing": "Rescaling(1/255) inside the model (folded into the stem at deployment)",
+    "params": 39746,
+    "params_deployed": 37202,
+    "bn_channels": 848,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed26.keras"
+  },
+  "pruning": {
+    "type": "structured, depth (whole blocks)",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed26",
+    "removed_blocks": [
+      1
+    ],
+    "removed_layers": [
+      "b1_pad",
+      "b1_dw",
+      "b1_dw_bn",
+      "b1_dw_relu6",
+      "b1_pw",
+      "b1_pw_bn",
+      "b1_pw_relu6"
+    ],
+    "val_model_40": {
+      "accuracy": 0.86679,
+      "recall": 0.82672,
+      "specificity": 0.90367
+    },
+    "val_pruned_before_finetuning": {
+      "accuracy": 0.5233,
+      "recall": 0.00815,
+      "specificity": 0.9975
+    },
+    "finetuning": "the training recipe of 40 from the pruned weights, loss = the KD recipe of 28 (T 4, alpha 0.9, teacher MobileNetV2 160; Adam 1e-3, LR plateau, early stopping on the val KD loss)"
+  },
+  "config": {
+    "seed": 26,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": null,
+      "fitnets": null
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "the training loss (alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE) on the clean val images"
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (as 28)",
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 74,
+    "best_epoch": 54,
+    "best_val_loss": 0.68635,
+    "best_val_acc": 0.86479,
+    "best_val_ce": 0.3501,
+    "best_val_kd": 0.72371,
+    "best_val_at": null,
+    "mean_epoch_time_s": 47.3,
+    "total_train_time_min": 58.4,
+    "lr_at_best_epoch": 0.0005000000237487257,
+    "final_lr": 0.0001250000059371814,
+    "lr_reductions": [
+      {
+        "after_epoch": 48,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 62,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 70,
+        "lr": 0.0001250000059371814
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.86479,
+      "precision": 0.85446,
+      "recall": 0.86529,
+      "f1": 0.85984,
+      "specificity": 0.86433,
+      "balanced_accuracy": 0.86481,
+      "confusion": {
+        "tp": 4779,
+        "fp": 814,
+        "tn": 5186,
+        "fn": 744
+      },
+      "roc_auc": 0.94127
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.86028,
+      "precision": 0.84854,
+      "recall": 0.85658,
+      "f1": 0.85254,
+      "specificity": 0.86358,
+      "balanced_accuracy": 0.86008,
+      "confusion": {
+        "tp": 3255,
+        "fp": 581,
+        "tn": 3678,
+        "fn": 545
+      },
+      "roc_auc": 0.93782
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.86479,
+      "mean_confidence": 0.91893,
+      "ece": 0.05414,
+      "nll": 0.3501
+    },
+    "test": {
+      "accuracy": 0.86028,
+      "mean_confidence": 0.91709,
+      "ece": 0.05681,
+      "nll": 0.35993
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.87927,
+    "student_right_teacher_wrong": 190,
+    "student_wrong_teacher_right": 783
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "a0687f0 Add notebook for QAT of pruned model 60 with seed 26 in deployment form"
+  },
+  "session_time_s": 4044
+}
