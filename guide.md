@@ -110,6 +110,8 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 60 `60_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed26` | T4 GPU, ~1.5 h (estimate) | 46, 11/12b (nothing new to push) | 49 with `SEED = 26` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed26`); **run before 61** |
 | 61 `61_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed26` | T4 GPU, ~20 min (estimate) | 60, 11/12b (nothing new to push) | 52 with `SEED = 26` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed26`); writes `<run>_int8.tflite` (then `eval_tflite.py`) |
 | 62 `62_kd_finetune_edgedcnet9_b2s1_nob1_fitnets1x1_mnv2` | T4 GPU, ~1.5 h (measured: 77 min training) | 59, 11/12b (nothing new to push) | KD fine-tuning of 59 with the recipe of 49 (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_nob1_fitnets1x1_views_kdft_T4_a09_vkd_96_seed25`); compare with 49 and 60 on val |
+| 63 `63_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_mnv2` | T4 GPU, ~1.5 h (estimate) | 49, 11/12b, **push** (`src/pruning.py`, `src/training.py`) | Unstructured pruning of 49 to 50 % (run `…_dropb1_kd_T4_a09_vkd_sparse50_96_seed25`); independent of 64; compare with 49 and 60 on val |
+| 64 `64_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_mnv2` | T4 GPU, ~1.5 h (estimate) | 49, 11/12b, **push** (`src/pruning.py`, `src/training.py`) | Unstructured pruning of 49 to 75 % (run `…_dropb1_kd_T4_a09_vkd_sparse75_96_seed25`); independent of 63; compare with 49 and 60 on val |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.

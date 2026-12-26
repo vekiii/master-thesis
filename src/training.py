@@ -10,6 +10,9 @@ Optional learning-rate reduction on plateau (`reduce_lr`), same rule as keras.ca
 multiplied by `factor` (not below `min_lr`) and the LR counter restarts. It is part of this callback so that its
 state (current LR, counter) is saved in the checkpoint and a resumed run continues exactly. The early-stopping
 counter is not reset by an LR reduction (as with the Keras callbacks).
+
+Optional `select_from` (notebooks 63 on): epochs before it are a ramp (e.g. the sparsity still grows), so they cannot
+be the best epoch and do not count for early stopping or the LR reduction.
 """
 import csv
 import json
@@ -22,13 +25,15 @@ import tf_keras as keras
 
 
 class ResumableTraining(keras.callbacks.Callback):
-    def __init__(self, ckpt_dir, target, patience=5, min_delta=1e-4, every=2, monitor='val_loss', reduce_lr=None):
+    def __init__(self, ckpt_dir, target, patience=5, min_delta=1e-4, every=2, monitor='val_loss', reduce_lr=None,
+                 select_from=1):
         """target: the model whose weights are kept as 'best' (e.g. the teacher without the augmentation layer).
-        reduce_lr: None, or dict(factor=0.5, patience=5, min_lr=1e-5) for LR reduction on plateau."""
+        reduce_lr: None, or dict(factor=0.5, patience=5, min_lr=1e-5) for LR reduction on plateau.
+        select_from: first epoch (1-based) that may be kept as the best one; earlier epochs are only trained."""
         super().__init__()
         self.ckpt_dir, self.target = ckpt_dir, target
         self.patience, self.min_delta, self.every, self.monitor = patience, min_delta, every, monitor
-        self.reduce_lr = reduce_lr
+        self.reduce_lr, self.select_from = reduce_lr, select_from
         self.state = {'epoch': 0, 'best': None, 'best_epoch': 0, 'wait': 0, 'done': False, 'slot': None,
                       'history': [], 'lr_wait': 0, 'lr_reductions': []}
         self.best_weights = None
@@ -94,7 +99,9 @@ class ResumableTraining(keras.callbacks.Callback):
         st = self.state
         st['history'].append(rec)
         st['epoch'] = epoch + 1
-        improved = st['best'] is None or current < st['best'] - self.min_delta
+        # up to select_from every epoch replaces the previous 'best', so no epoch of the ramp survives as the best
+        improved = (st['best'] is None or epoch + 1 <= self.select_from
+                    or current < st['best'] - self.min_delta)
         if improved:
             st['best'], st['best_epoch'], st['wait'] = current, epoch + 1, 0
             self.best_weights = self.target.get_weights()
@@ -129,16 +136,17 @@ class ResumableTraining(keras.callbacks.Callback):
 
 
 def run_phase(name, train_model, target, train_ds, val_ds, ckpt_dir, max_epochs, patience=5, min_delta=1e-4,
-              every=2, verbose=2, reduce_lr=None, replay_data_order=False):
+              every=2, verbose=2, reduce_lr=None, replay_data_order=False, select_from=1):
     """Trains (or resumes) one phase, then loads the best weights into `target`. Returns the phase state.
     reduce_lr: None (constant LR) or dict(factor=..., patience=..., min_lr=...), see ResumableTraining.
+    select_from: first epoch that may be selected as the best one, see ResumableTraining.
     replay_data_order: on a resume after epoch k, first create (and drop) k iterators of `train_ds`. A seeded
     `shuffle(reshuffle_each_iteration=True)` draws a new order for every new iterator and fit() makes one iterator per
     epoch, so without this a resumed run restarts the order sequence at epoch 1 (statistically the same, but not
     bit-identical to an uninterrupted run). Only for in-memory datasets (array / index shuffles): on a dataset with
     .cache() the dropped iterators would only fill and discard partial caches."""
     cb = ResumableTraining(ckpt_dir, target, patience=patience, min_delta=min_delta, every=every,
-                           reduce_lr=reduce_lr)
+                           reduce_lr=reduce_lr, select_from=select_from)
     start = cb.restore(train_model)
     if cb.state['done']:
         print(f'{name}: already finished earlier (best epoch {cb.state["best_epoch"]}, '

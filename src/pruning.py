@@ -1,4 +1,5 @@
-"""Structured channel pruning of the chain-shaped EdgeDCNet9 models (notebook 55 on).
+"""Pruning of the chain-shaped EdgeDCNet9 models: structured channel pruning (notebook 55 on, described here) and
+unstructured magnitude pruning (notebooks 63 and 64, second half of the file).
 
 Pruning unit: an output channel of a block's 1x1 convolution together with everything that exists only because of it:
 its BN channel, the matching channel of the next depthwise convolution (+ BN) and the matching input of the next 1x1
@@ -211,3 +212,95 @@ def reestimate_bn(model, batches):
     for l, m in zip(bns, momenta):
         l.momentum = m
     return out
+
+
+# ---- unstructured magnitude pruning (notebooks 63 and 64) ------------------------------------------------------------
+
+def pointwise_layers(model):
+    """Names of the 1x1 convolutions of the blocks: the only layers that are pruned (90 % of the weights)."""
+    return [l.name for l in model.layers if l.name.startswith('b') and l.name.endswith('_pw')]
+
+
+def magnitude_mask(w, sparsity):
+    """0/1 mask that removes exactly round(sparsity * size) weights, those with the smallest absolute value."""
+    flat = tf.reshape(tf.abs(w), [-1])
+    rank = tf.argsort(tf.argsort(flat, stable=True), stable=True)          # 0 = smallest absolute value
+    k = tf.cast(tf.round(tf.cast(sparsity, tf.float32) * tf.cast(tf.size(flat), tf.float32)), rank.dtype)
+    return tf.reshape(tf.cast(rank >= k, w.dtype), tf.shape(w))
+
+
+def one_shot(model, layers, sparsity):
+    """Zeroes the smallest weights of `layers` at once (in place), without any training."""
+    for n in layers:
+        k = model.get_layer(n).kernel
+        k.assign(k * magnitude_mask(k, sparsity))
+
+
+def sparsity_report(model, layers):
+    """Zero weights per pruned layer, in all pruned layers, and in all weights that a deployed model stores
+    (kernels; the biases that come from the folded BatchNorm are not counted)."""
+    zeros = {n: float(np.mean(model.get_layer(n).kernel.numpy() == 0)) for n in layers}
+    kernels = [v.numpy() for l in model.layers for v in l.weights if 'kernel' in v.name]
+    pruned = [model.get_layer(n).kernel.numpy() for n in layers]
+    return {'per_layer': {n: round(z, 5) for n, z in zeros.items()},
+            'pruned_layers': round(sum(int((w == 0).sum()) for w in pruned) / sum(w.size for w in pruned), 5),
+            'all_kernels': round(sum(int((w == 0).sum()) for w in kernels) / sum(w.size for w in kernels), 5),
+            'kernel_weights': int(sum(w.size for w in kernels)),
+            'nonzero_kernel_weights': int(sum((w != 0).sum() for w in kernels))}
+
+
+def _sparse_trainer_class():
+    class SparseKDTrainer(kd._trainer_class()):
+        """kd.KDTrainer whose student is pruned gradually (Zhu & Gupta 2017).
+
+        The sparsity of every layer in `prune_layers` grows as s(t) = target * (1 - (1 - t / ramp_steps)^3); the mask is
+        renewed every `every` steps and at t = ramp_steps, then it stays fixed. The student always holds the masked
+        weights, so validation, the best weights and the saved model are the pruned network. `removed` keeps the last
+        value of each removed weight: when the mask is renewed, a removed weight that is now larger than a remaining one
+        returns with that value. Masks, removed values and the step counter are part of the checkpoint."""
+
+        def __init__(self, student, *args, prune_layers, target_sparsity, ramp_steps, every=100, **kwargs):
+            super().__init__(student, *args, **kwargs)
+            self.kernels = [student.get_layer(n).kernel for n in prune_layers]
+            self.target_sparsity, self.ramp_steps, self.every = float(target_sparsity), int(ramp_steps), int(every)
+            self.masks = [tf.Variable(tf.ones_like(k), trainable=False, name=f'mask_{n}')
+                          for n, k in zip(prune_layers, self.kernels)]
+            self.removed = [tf.Variable(tf.zeros_like(k), trainable=False, name=f'removed_{n}')
+                            for n, k in zip(prune_layers, self.kernels)]
+            self.prune_step = tf.Variable(0, trainable=False, dtype=tf.int64, name='prune_step')
+
+        def sparsity_at(self, step):
+            p = tf.minimum(tf.cast(step, tf.float32) / float(self.ramp_steps), 1.0)
+            return self.target_sparsity * (1.0 - (1.0 - p) ** 3)
+
+        def _renew_masks(self):
+            s = self.sparsity_at(self.prune_step)
+            for k, m, r in zip(self.kernels, self.masks, self.removed):
+                full = k + r                                   # k is 0 where removed, r is 0 where kept
+                m.assign(magnitude_mask(full, s))
+                r.assign(full * (1.0 - m))
+                k.assign(full * m)
+            return tf.constant(True)
+
+        def train_step(self, data):
+            logs = super().train_step(data)
+            for k, m in zip(self.kernels, self.masks):         # the optimizer step also moved the removed weights
+                k.assign(k * m)
+            self.prune_step.assign_add(1)
+            t = self.prune_step
+            due = tf.logical_and(t <= self.ramp_steps,
+                                 tf.logical_or(tf.equal(t % self.every, 0), tf.equal(t, self.ramp_steps)))
+            tf.cond(due, self._renew_masks, lambda: tf.constant(False))
+            n = tf.add_n([tf.reduce_sum(m) for m in self.masks])
+            size = float(sum(int(np.prod(m.shape)) for m in self.masks))
+            return {**logs, 'sparsity': 1.0 - n / size}
+
+    return SparseKDTrainer
+
+
+def make_sparse_trainer(student, view_params, view_logits, temperature, alpha, seed, prune_layers, target_sparsity,
+                        ramp_steps, every=100, val_logits=None):
+    """SparseKDTrainer around `student`; compile it with an optimizer only (as kd.make_trainer)."""
+    return _sparse_trainer_class()(student, view_params, view_logits, temperature, alpha, seed, val_logits=val_logits,
+                                   prune_layers=prune_layers, target_sparsity=target_sparsity, ramp_steps=ramp_steps,
+                                   every=every, name='sparse_kd_trainer')

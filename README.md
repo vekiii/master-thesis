@@ -121,6 +121,8 @@ MyDrive/master_rad/
 | 60 | [60_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed26.ipynb](notebooks/60_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed26.ipynb) | T4 GPU | 49 with seed 26: model 46 (= 40 with seed 26) without block b1, KD fine-tuning from MobileNetV2 160 |
 | 61 | [61_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed26.ipynb](notebooks/61_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed26.ipynb) | T4 GPU | 52 with seed 26: QAT of 60 in the deployment form; seed spread of the main model |
 | 62 | [62_kd_finetune_edgedcnet9_b2s1_nob1_fitnets1x1_mnv2.ipynb](notebooks/62_kd_finetune_edgedcnet9_b2s1_nob1_fitnets1x1_mnv2.ipynb) | T4 GPU | Control for 49: the KD fine-tuning of 49 started from 59 (the network without b1 that was never pruned) |
+| 63 | [63_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_mnv2.ipynb](notebooks/63_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_mnv2.ipynb) | T4 GPU | Unstructured magnitude pruning of model 49: 50 % of the 1×1 weights set to zero gradually, KD fine-tuning |
+| 64 | [64_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_mnv2.ipynb](notebooks/64_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_mnv2.ipynb) | T4 GPU | Unstructured magnitude pruning of model 49: 75 % of the 1×1 weights set to zero gradually, KD fine-tuning |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on

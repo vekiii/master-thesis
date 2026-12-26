@@ -92,6 +92,11 @@ citing.
 
 ## Pruning
 
+* S. Han, J. Pool, J. Tran, W. J. Dally, "Learning both Weights and Connections for Efficient Neural Networks", NeurIPS
+  2015. arXiv:1506.02626. Unstructured magnitude pruning with fine-tuning. *(Details from memory, to be checked.)*
+* M. Zhu, S. Gupta, "To prune, or not to prune: exploring the efficacy of pruning for model compression", 2017.
+  arXiv:1710.01878. Gradual sparsity schedule used in notebooks 63 and 64. *(Details from memory, to be checked.)*
+
 *(Added 2026-12-22 for the structured-pruning plan; bibliographic details not re-checked online yet.)*
 
 * H. Li, A. Kadav, I. Durdanovic, H. Samet, H. P. Graf, "Pruning Filters for Efficient ConvNets", ICLR 2017.

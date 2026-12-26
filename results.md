@@ -3390,6 +3390,26 @@ deployment; (3) the latency work pays off only together with ESP-NN. Limit: the 
 network shapes only (28 and 52), and one slow 8-channel
 depthwise layer (b2, 4.05 ms) is still in the network.
 
+### Unstructured pruning – design notes (2026-12-26, before the runs)
+
+Approved by the user; part of the compression study requested by the mentor. Notebooks 63 (50 %) and 64 (75 %), both
+from the float model 49, independent of each other.
+
+* **Pruned:** the 1×1 convolutions of the blocks, 32,640 of 36,352 weights (90 %). Stem, depthwise and Dense stay dense.
+  Non-zero weights left: 20,032 at 50 %, 11,872 at 75 %.
+* **Criterion and threshold:** absolute value; the same sparsity in every layer. A global threshold is not reliable because
+  BatchNorm makes the weight scales of different layers not comparable.
+* **Schedule:** the sparsity grows during 10 epochs (Zhu & Gupta 2017), then the mask is fixed and the recipe of 49
+  continues. Only epochs with the full sparsity can be selected.
+* **Implementation:** `src/pruning.py` (`SparseKDTrainer`) instead of the tfmot wrapper, because the training uses its own
+  KD step. Same idea as tfmot, except that a removed weight keeps its last value and can return during the ramp. With sparsity 0
+  it gives bit-identical weights to the plain KD trainer (local check).
+* **What it can save:** only the compressed file. TFLM computes and stores zeros as any other value, so latency, RAM and flash on
+  the board stay the same. Estimate from the `.tflite` of 52 (88,440 B) with zeros written into a copy, no accuracy
+  measured: gzip 48,061 B now, ~39.4 KB at 50 %, ~30.5 KB at 75 %.
+* **Next:** QAT that keeps the zeros (tfmot prune-preserving scheme), in the deployment form.
+* **Planned comparison for the thesis:** 64 (11,872 non-zero weights) against the channel-pruned 57 (15,106 parameters).
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
