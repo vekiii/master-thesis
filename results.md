@@ -2889,7 +2889,7 @@ p = 0.002); assistant 18 (float) 374 / 459 (−1.05, p = 0.004).
 Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed26`: base 60 (float),
 recipe of 52. 40 epochs (best 30, LR 1.25e-5), 33 min; deployment form vs 60 on val: max |Δ logit| 1.2·10⁻⁵. INT8
 `.tflite` 88,440 B (as 52), no float tensors, no MUL / REDUCE_MAX; QAT Keras vs INT8 98.9 % equal decisions on the
-calibration images. Numbers below are the **QAT Keras model** (fake quantization); the INT8 file is not evaluated yet.
+calibration images. Numbers below are the **QAT Keras model** (fake quantization); the INT8 file follows after the analysis.
 
 | | Val acc | Test acc | Precision | Recall | Spec. | ROC AUC | ECE |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -2922,6 +2922,13 @@ p = 0.56).
 * **The val loss stays noisy at the lowest learning rates** (0.67–0.71 between epochs at LR ≤ 1.25e-5), so the best epoch
   is partly a lucky one. The cause was not investigated.
 * Caveats: two seeds give only a rough std; QAT is not deterministic.
+
+**INT8 file on the PC (2026-12-26).** Test **0.8639** (precision 0.864, recall 0.845, specificity 0.881, ROC AUC 0.938; 590
+missed persons, 507 false alarms); 99.1 % the same decisions as the QAT Keras model (39 / 36, +0.04 pp, p = 0.82).
+McNemar against the INT8 files: 52 369 / 407 (−0.47 pp, p = 0.18); 47 441 / 439 (+0.02 pp, p = 0.97); 54 469 / 396
+(+0.91 pp, p = 0.014); 28 464 / 398 (+0.82 pp, p = 0.027). **The main model in INT8, two seeds: 0.8662 ± 0.0033.** The mean
+is at the level of the full network 47 (0.8636, one seed), so "equal accuracy, −18 % latency" is the statement both seeds
+support. Same graph as 52, so its board latency applies (23.92 ms).
 
 ### Depth pruning 2: block b3 removed from model 49, KD fine-tuning (notebook 53, 2026-12-23)
 
@@ -3239,6 +3246,37 @@ p = 0.64); 40 427 / 471 (−0.55 pp, p = 0.15); 59 463 / 454 (+0.11 pp, p = 0.79
 * **60 stopped earlier than 49** (74 vs 115 epochs): the val KD loss had its minimum right after the first LR reduction,
   while val accuracy was still at its maximum (0.869) in the last epochs. Part of the seed difference may come from this.
 
+### Structured pruning: summary of the findings, and what was not run and why (2026-12-26)
+
+**Findings.** Unless stated otherwise each stands on one seed.
+
+1. **Block b1 can be left out at no measurable cost** (−5.4 ms, −18 %). Mean of seeds 25 and 26: test 0.8618 without b1
+   (49, 60) vs 0.8621 for the full network (40, 46). That pair also differs in the KD fine-tuning; the comparison without
+   it is 59 vs 40 (same recipe, no KD, no cut): val −0.33 pp, test −0.66 pp (p = 0.08).
+2. **Block b3 has a price:** 54 vs 52 (INT8, board) −1.38 pp (p = 6·10⁻⁵) for −5.62 ms. 54 is the fast option.
+3. **Finding for channel pruning on the ESP32-S3: it saves flash, not latency.** 57 vs 52: −59 % parameters, −32 %
+   `.tflite`, −29 % MACs, but only −2.1 ms (−9 %), arena −2 %, accuracy −1.03 pp (p = 0.002). Reasons, all measured: most
+   of the time is spent in the 48×48 blocks, whose few channels cannot be cut further; ESP-NN is fast only at multiples of
+   8 channels; at a fixed resolution the channel count has little effect on the time.
+4. **Which channels are removed makes no measurable difference after the fine-tuning** (56 random vs 55 Taylor: test
+   +0.05 pp, p = 0.91; val −0.04 pp).
+5. **Cutting the trained network is not better than training the smaller network from the start** (59 vs 48, both CE).
+   Depth pruning (whole blocks, not channels) served as an architecture search: the measured latency table and the block-removal check pointed to b1, and the
+   control showed that the gain is in the architecture and not in the inherited weights (as Liu et al. 2019).
+
+**Not run, and why.**
+
+| Not run | Reason | Evidence | Status of the argument |
+|---|---|---|---|
+| Stronger channel pruning (−20 % latency) | The ceiling is too low. Halving every layer b2–b9 saves 5.67 ms; from 52 that gives ~18.3 ms, which 54 already has with an accuracy of 0.8548. | `all_half8` 23.66 ms vs `base` 29.33 ms (deployment table); 57 vs 54: equal accuracy (+0.35 pp, p = 0.34) but 3.5 ms slower | latency measured (with b1 in the network, so ~18.3 ms is an estimate); the accuracy at that size is not measured |
+| Removing b5, b7 or b9 | They save much less than b1 and b3 (5.42 / 5.46 ms), and the check without training ranks them below b3, which already has a price. | saving 2.83 / 1.59 / 1.16 ms; val with re-estimated BN statistics 0.532 / 0.502 / 0.494 (b1 0.653, b3 0.547) | latency measured; the accuracy after fine-tuning is expected, not measured |
+| Other channel criteria (L1/L2 norm, BN γ, activation) | If a random choice reaches the Taylor choice, a third criterion has no visible room for improvement. | 56 vs 55; Li et al. (CVPR 2022): no clear winner among criteria under equal conditions | supported for this network, this cut and the long fine-tuning at LR 1e-3; one draw, one seed |
+
+Limits of the last row, to be kept in the text: the layer widths came from the Taylor search in both runs, so the criterion
+was tested only inside the layers; with a short fine-tuning at a small learning rate it could matter more. The correct
+statement is "the other criteria were not tested because the choice of channels did not matter", not "they are worse".
+Removing b9 would halve the parameters (19,562 deployed in the full network) – a flash option, already covered by 57.
+
 ### Soft labels of the unpruned model 40 for the KD fine-tuning of the pruned model (notebook 50, 2026-12-23)
 
 Model 40 (float) reproduces notebook 40 exactly (val 0.87026, test 0.86574, identical confusion matrices; test logits
@@ -3374,6 +3412,7 @@ in the training notebook (not a deployable file).
 | 40 without b1 (notebook 48) deploy @96 | INT8 PTQ `.tflite` | ESP32-S3, ESP-NN | 0.8465 | 0.8894 | 0.7703 | 0.8256 | 0.9145 | 0.9211 | 2927 / 364 / 3895 / 873 |
 | 49 deploy + QAT, without b1 (notebook 52) @96 | INT8 QAT `.tflite` | PC | **0.8686** | 0.8642 | 0.8558 | 0.8600 | 0.8800 | 0.9386 | 3252 / 511 / 3748 / 548 |
 | 49 deploy + QAT, without b1 (notebook 52) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | **0.8686** | 0.8642 | 0.8558 | 0.8600 | 0.8800 | 0.9386 | 3252 / 511 / 3748 / 548 |
+| 52 with seed 26 (notebook 61) @96 | INT8 QAT `.tflite` | PC | 0.8639 | 0.8636 | 0.8447 | 0.8541 | 0.8810 | 0.9382 | 3210 / 507 / 3752 / 590 |
 | 53 deploy + QAT, without b1 and b3 (notebook 54) @96 | INT8 QAT `.tflite` | PC | 0.8548 | 0.8558 | 0.8324 | 0.8439 | 0.8749 | 0.9301 | 3163 / 533 / 3726 / 637 |
 | 53 deploy + QAT, without b1 and b3 (notebook 54) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8548 | 0.8558 | 0.8324 | 0.8439 | 0.8749 | 0.9301 | 3163 / 533 / 3726 / 637 |
 | 55 deploy + QAT, without b1, fewer channels (notebook 57) @96 | INT8 QAT `.tflite` | PC | 0.8583 | 0.8621 | 0.8326 | 0.8471 | 0.8812 | 0.9314 | 3164 / 506 / 3753 / 636 |
