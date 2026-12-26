@@ -3407,7 +3407,9 @@ from the float model 49, independent of each other.
 * **What it can save:** only the compressed file. TFLM computes and stores zeros as any other value, so latency, RAM and flash on
   the board stay the same. Estimate from the `.tflite` of 52 (88,440 B) with zeros written into a copy, no accuracy
   measured: gzip 48,061 B now, ~39.4 KB at 50 %, ~30.5 KB at 75 %.
-* **Next:** QAT that keeps the zeros (tfmot prune-preserving scheme), in the deployment form.
+* **Next:** QAT that keeps the zeros, in the deployment form (notebooks 65 and 66). A fixed mask is applied after every step
+  (`FixedMaskKDTrainer`) instead of the tfmot prune-preserving scheme; checked locally: every zero is still exactly 0 in the
+  INT8 file.
 * **Planned comparison for the thesis:** 64 (11,872 non-zero weights) against the channel-pruned 57 (15,106 parameters).
 
 ### Unstructured pruning to 50 % (notebook 63, 2026-12-26)
@@ -3436,6 +3438,44 @@ result is "no measurable loss", not "zeros are free".
 
 What it gives in practice is only a smaller compressed file; the shape, latency, RAM and flash of the model are those of 49. The
 exact gzip size will be measured on the INT8 file after the QAT that keeps the zeros.
+
+### Unstructured pruning to 75 % (notebook 64, 2026-12-26)
+
+Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_sparse75_96_seed25`. 71 epochs (10 ramp, best
+51, LR 2.5e-4), 57 min. Every 1×1 convolution has exactly 75 % zeros; 11,872 of 36,352 weights are non-zero.
+
+| | Non-zero weights | Val | Test | Missed persons | False alarms | AUC (test) | Val KD loss | Train acc (best epoch) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 49 (start) | 36,352 | 0.8739 | 0.8633 | 580 | 522 | 0.9371 | 0.652 | 0.881 |
+| 63 (50 %) | 20,032 | 0.8710 | 0.8644 | 566 | 527 | 0.9358 | 0.664 | 0.878 |
+| **64 (75 %)** | **11,872** | **0.8619** | **0.8516** | 660 | 536 | 0.9259 | 0.759 | 0.861 |
+
+"Val KD loss" is the total loss used for the selection. All zeros at once without training: val 0.5207 (always "no person").
+McNemar on the test split: 63 −1.28 pp (278/381, p = 7·10⁻⁵); 49 −1.17 pp (284/378, p = 3·10⁻⁴); 60 −0.87 pp (p = 0.021); 55
+−0.72 pp (365/423, p = 0.042); 56 −0.77 pp (p = 0.027); 53 −0.60 pp (p = 0.094); 40 −1.41 pp (p = 1·10⁻⁴); 28 −0.47 pp (p = 0.21).
+By group (64 / 49): person < 2 % 0.558 / 0.601, 2–10 % 0.827 / 0.848, > 10 % 0.915 / 0.929, no person with a tiny person 0.794 /
+0.766, clean no person 0.885 / 0.892.
+
+**Analysis.** At 75 % the pruning has a price: −1.2 pp on val and on test against 49 (p = 3·10⁻⁴), while 50 % had none that
+could be measured. The limit of this network for this kind of pruning therefore lies between 50 % and 75 % (one seed). The loss
+is in the fit (train accuracy 0.861 against 0.881, no larger gap to val), not overfitting: the remaining weights are too few for
+the function. The network mostly misses more persons (580 → 660), above all tiny ones; the false alarms hardly change. It still
+reaches 85 %, but only just.
+
+**Against channel pruning.** The expectation was that removing single weights keeps the accuracy better than removing whole
+channels. These runs do not show it: 64 is 0.72 pp below the channel-pruned 55 (p = 0.042), but it also has fewer weights
+(about 12,700 with the biases against 15,106), so no general ranking of the methods follows. As a small model for this device the
+channel-pruned one is better on every count, even on the one thing unstructured pruning is for:
+
+| | Accuracy (test) | `.tflite` in flash | gzip |
+|---|---:|---:|---:|
+| 52 (main model, INT8) | 0.8686 | 88,440 B | 48,061 B |
+| 57 (channel pruning, INT8) | 0.8583 | 60,272 B | **24,251 B** |
+| 64 (75 % zeros, float) | 0.8516 | same as 52 | ~30.5 KB (estimate) |
+| 63 (50 % zeros, float) | 0.8644 | same as 52 | ~39.4 KB (estimate) |
+
+The zeros of a sparse matrix still have to be coded (their positions carry information), while a removed channel leaves nothing
+behind. The accuracies of 63 and 64 are float, those of 52 and 57 INT8.
 
 ## VWW – test split (COCO minival, 8,059 images)
 
@@ -3507,6 +3547,7 @@ in the training notebook (not a deployable file).
 | Network without b1 trained from the start, FitNets 1×1 start, CE (notebook 59) @96 | Keras float32 | Colab T4 | 0.8592 | 0.8715 | 0.8226 | 0.8463 | 0.8918 | 0.9335 | 3126 / 461 / 3798 / 674 |
 | 59 + KD fine-tuning from MobileNetV2 160 (notebook 62) @96 | Keras float32 | Colab T4 | **0.8682** | 0.8690 | 0.8484 | 0.8586 | 0.8859 | 0.9383 | 3224 / 486 / 3773 / 576 |
 | 49 with 50 % of the 1×1 weights set to zero (notebook 63) @96 | Keras float32 | Colab T4 | 0.8644 | 0.8599 | 0.8510 | 0.8554 | 0.8763 | 0.9358 | 3234 / 527 / 3732 / 566 |
+| 49 with 75 % of the 1×1 weights set to zero (notebook 64) @96 | Keras float32 | Colab T4 | 0.8516 | 0.8542 | 0.8263 | 0.8400 | 0.8741 | 0.9259 | 3140 / 536 / 3723 / 660 |
 | 40 without blocks b1 and b3, KD fine-tuning (notebook 53) @96 | Keras float32 | Colab T4 | 0.8576 | 0.8635 | 0.8289 | 0.8459 | 0.8831 | 0.9312 | 3150 / 498 / 3761 / 650 |
 | 53 + QAT, deployment form (notebook 54, fake quantization) @96 | QAT Keras | Colab T4 | 0.8547 | 0.8573 | 0.8300 | 0.8434 | 0.8767 | 0.9300 | 3154 / 525 / 3734 / 646 |
 | 55 + QAT, deployment form (notebook 57, fake quantization) @96 | QAT Keras | Colab T4 | 0.8571 | 0.8602 | 0.8321 | 0.8459 | 0.8793 | 0.9311 | 3162 / 514 / 3745 / 638 |
@@ -3543,7 +3584,7 @@ EdgeDCNet9 logits: accuracy 0.7699, F1 0.7462, ROC AUC 0.8454; EdgeDCNet9 logits
 ROC AUC 0.8843; EdgeDCNet9 logits + BN + LR plateau: accuracy 0.7985, F1 0.7797, ROC AUC 0.8785; EdgeDCNet9 logits + BN + LR plateau +
 GAP: accuracy 0.7924, F1 0.7762, ROC AUC 0.8728; EdgeDCNet9 logits + BN + LR plateau + stem 8 (padded): accuracy
 0.8136, F1 0.8008, ROC AUC 0.8957; EdgeDCNet9 logits + BN + LR plateau + stem 8 + channels 8…128: accuracy 0.8206,
-F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407. 09 architecture + FitNets 1×1 start without KD (42): accuracy 0.8300, F1 0.8175, ROC AUC 0.909. FitNets 1×1 start without KD, seed 26 (46): accuracy 0.8668, F1 0.8561, ROC AUC 0.9383. 40 without block b1, CE fine-tuning (48): accuracy 0.8588, F1 0.8476, ROC AUC 0.9351. 40 without block b1, KD fine-tuning from MobileNetV2 160 (49): accuracy 0.8739, F1 0.8674, ROC AUC 0.9443. 40 without block b1, KD fine-tuning from the unpruned 40 (51): accuracy 0.8672, F1 0.8577, ROC AUC 0.9385. 49 + QAT (52, QAT Keras): accuracy 0.8709, F1 0.8644, ROC AUC 0.9439. 40 without blocks b1 and b3, KD fine-tuning (53): accuracy 0.8583, F1 0.8509, ROC AUC 0.9361. 53 + QAT (54, QAT Keras): accuracy 0.8599, F1 0.8526, ROC AUC 0.9357; 49 with channel pruning (55): accuracy 0.8661, F1 0.8595, ROC AUC 0.9405; 55 with random channels (notebook 56): accuracy 0.8657, F1 0.8571, ROC AUC 0.9375; 55 + QAT (57, QAT Keras): accuracy 0.8674, F1 0.8589, ROC AUC 0.9393; without b1 from the start (59): accuracy 0.8670, F1 0.8569, ROC AUC 0.9394; 49 with seed 26 (60): accuracy 0.8648, F1 0.8598, ROC AUC 0.9413; 60 + QAT (61, QAT Keras): accuracy 0.8714, F1 0.8638, ROC AUC 0.9417; 59 + KD fine-tuning (62): accuracy 0.8761, F1 0.8688, ROC AUC 0.9458; 49 with 50 % zeros (63): accuracy 0.8710, F1 0.8642, ROC AUC 0.9427.
+F1 0.8047, ROC AUC 0.9011; … + 6×6 internal resolution: accuracy 0.8263, F1 0.8133, ROC AUC 0.9052; 09 + Hinton KD T=4 α=0.9: accuracy 0.8262, F1 0.8104, ROC AUC 0.9057; same, selected by val KD loss: accuracy 0.8311, F1 0.8213, ROC AUC 0.9137; KD T=2 α=0.9 (val KD loss): accuracy 0.8314, F1 0.8206, ROC AUC 0.9095; KD T=4 α=0.5 (val KD loss): accuracy 0.8295, F1 0.8179, ROC AUC 0.9105; 09 + He init: accuracy 0.8135, F1 0.7979, ROC AUC 0.8941. asistent cnn: accuracy 0.8602, F1 0.8529, ROC AUC 0.9357. asistent ds: accuracy 0.8508, F1 0.8418, ROC AUC 0.9288. asistent cnn + KD T=4 α=0.9: accuracy 0.8838, F1 0.8749, ROC AUC 0.9491. 09 + TAKD from asistent cnn + KD: accuracy 0.8411, F1 0.8311, ROC AUC 0.9176. 09 + KD + attention transfer β=50: accuracy 0.8307, F1 0.8204, ROC AUC 0.9097. EdgeDCNet13 (25): accuracy 0.8211, F1 0.7998, ROC AUC 0.9051. 09 + 1×1 conv head (26): accuracy 0.8225, F1 0.8091, ROC AUC 0.9023. 09 with block 2 at stride 1: accuracy 0.8404, F1 0.8273, ROC AUC 0.9215. Same + KD T=4 α=0.9: accuracy 0.8630, F1 0.8547, ROC AUC 0.9379. Same, patience 40 (29): accuracy 0.8633, F1 0.8550, ROC AUC 0.9376. Same as 28, seed 26 (30): accuracy 0.8551, F1 0.8474, ROC AUC 0.9324; same as 28, seed 27 (31): accuracy 0.8593, F1 0.8512, ROC AUC 0.9358; 28 + AT β 50 (33): accuracy 0.8574, F1 0.8496, ROC AUC 0.9336; CE on the stored views + AT β 50 (34): accuracy 0.8586, F1 0.8501, ROC AUC 0.9323; CE on the stored views (35): accuracy 0.8486, F1 0.8368, ROC AUC 0.9260; FitNets + KD (37): accuracy 0.8698, F1 0.8627, ROC AUC 0.9416. FitNets without KD (38): accuracy 0.8665, F1 0.8585, ROC AUC 0.9400. FitNets 1×1 regressor without KD (40): accuracy 0.8703, F1 0.8601, ROC AUC 0.9407. 09 architecture + FitNets 1×1 start without KD (42): accuracy 0.8300, F1 0.8175, ROC AUC 0.909. FitNets 1×1 start without KD, seed 26 (46): accuracy 0.8668, F1 0.8561, ROC AUC 0.9383. 40 without block b1, CE fine-tuning (48): accuracy 0.8588, F1 0.8476, ROC AUC 0.9351. 40 without block b1, KD fine-tuning from MobileNetV2 160 (49): accuracy 0.8739, F1 0.8674, ROC AUC 0.9443. 40 without block b1, KD fine-tuning from the unpruned 40 (51): accuracy 0.8672, F1 0.8577, ROC AUC 0.9385. 49 + QAT (52, QAT Keras): accuracy 0.8709, F1 0.8644, ROC AUC 0.9439. 40 without blocks b1 and b3, KD fine-tuning (53): accuracy 0.8583, F1 0.8509, ROC AUC 0.9361. 53 + QAT (54, QAT Keras): accuracy 0.8599, F1 0.8526, ROC AUC 0.9357; 49 with channel pruning (55): accuracy 0.8661, F1 0.8595, ROC AUC 0.9405; 55 with random channels (notebook 56): accuracy 0.8657, F1 0.8571, ROC AUC 0.9375; 55 + QAT (57, QAT Keras): accuracy 0.8674, F1 0.8589, ROC AUC 0.9393; without b1 from the start (59): accuracy 0.8670, F1 0.8569, ROC AUC 0.9394; 49 with seed 26 (60): accuracy 0.8648, F1 0.8598, ROC AUC 0.9413; 60 + QAT (61, QAT Keras): accuracy 0.8714, F1 0.8638, ROC AUC 0.9417; 59 + KD fine-tuning (62): accuracy 0.8761, F1 0.8688, ROC AUC 0.9458; 49 with 50 % zeros (63): accuracy 0.8710, F1 0.8642, ROC AUC 0.9427; 49 with 75 % zeros (64): accuracy 0.8619, F1 0.8529, ROC AUC 0.9348.
 
 Rows without a calibration note use the fixed calibration set (below). Validation split (11,523 images), Keras float32 teacher: accuracy 0.9318, F1 0.9272, ROC AUC 0.9787. MobileNetV2 @96: accuracy 0.9088, F1 0.9022, ROC AUC 0.9667.
 The same float32 model re-evaluated on the laptop (from the cached test arrays) gives the identical confusion matrix.

@@ -1,5 +1,5 @@
 """Pruning of the chain-shaped EdgeDCNet9 models: structured channel pruning (notebook 55 on, described here) and
-unstructured magnitude pruning (notebooks 63 and 64, second half of the file).
+unstructured magnitude pruning (notebooks 63-66, second half of the file).
 
 Pruning unit: an output channel of a block's 1x1 convolution together with everything that exists only because of it:
 its BN channel, the matching channel of the next depthwise convolution (+ BN) and the matching input of the next 1x1
@@ -304,3 +304,60 @@ def make_sparse_trainer(student, view_params, view_logits, temperature, alpha, s
     return _sparse_trainer_class()(student, view_params, view_logits, temperature, alpha, seed, val_logits=val_logits,
                                    prune_layers=prune_layers, target_sparsity=target_sparsity, ramp_steps=ramp_steps,
                                    every=every, name='sparse_kd_trainer')
+
+
+# ---- QAT that keeps the zeros of a pruned model (notebooks 65 and 66) ------------------------------------------------
+
+def kernel_of(model, name):
+    """Kernel variable of layer `name`, also inside the tfmot wrapper of a QAT model ('quant_<name>'). There the
+    attribute .kernel of the wrapped layer is the fake-quantized tensor, so the variable is found by its name."""
+    if name not in {l.name for l in model.layers}:
+        name = 'quant_' + name
+    found = [v for v in model.get_layer(name).trainable_weights if v.name.split('/')[-1] == 'kernel:0']
+    if len(found) != 1:
+        raise ValueError(f'{name}: expected one kernel, found {[v.name for v in found]}')
+    return found[0]
+
+
+def _fixed_mask_trainer_class():
+    class FixedMaskKDTrainer(kd._trainer_class()):
+        """kd.KDTrainer that keeps the weights that are zero at the start at zero: after every optimizer step the
+        kernels of `prune_layers` are multiplied by the mask of their non-zero weights. The int8 weights are symmetric
+        (zero point 0), so a zero stays exactly 0 in the fake quantization and in the .tflite file."""
+
+        def __init__(self, student, *args, prune_layers, **kwargs):
+            super().__init__(student, *args, **kwargs)
+            self.kernels = [kernel_of(student, n) for n in prune_layers]
+            self.masks = [tf.Variable(tf.cast(tf.not_equal(k, 0.0), k.dtype), trainable=False, name=f'mask_{n}')
+                          for n, k in zip(prune_layers, self.kernels)]
+
+        def train_step(self, data):
+            logs = super().train_step(data)
+            for k, m in zip(self.kernels, self.masks):
+                k.assign(k * m)
+            return logs
+
+    return FixedMaskKDTrainer
+
+
+def make_fixed_mask_trainer(student, view_params, view_logits, temperature, alpha, seed, prune_layers, val_logits=None):
+    """FixedMaskKDTrainer around an already pruned `student` (float or QAT)."""
+    return _fixed_mask_trainer_class()(student, view_params, view_logits, temperature, alpha, seed, val_logits=val_logits,
+                                       prune_layers=prune_layers, name='fixed_mask_kd_trainer')
+
+
+def tflite_sparsity(tflite_bytes):
+    """Zeros in the 1x1 convolution weights of an INT8 .tflite file (one entry per layer, in graph order) and the gzip
+    size of the file (level 9). Weights that the quantization itself rounds to 0 are counted too."""
+    import gzip
+    interp = tf.lite.Interpreter(model_content=tflite_bytes)
+    zeros = []
+    for op in interp._get_ops_details():
+        if op['op_name'] == 'CONV_2D':
+            w = interp.get_tensor(op['inputs'][1])
+            if w.shape[1] == 1 and w.shape[2] == 1:
+                zeros.append((int((w == 0).sum()), int(w.size)))
+    return {'per_layer': [round(z / n, 5) for z, n in zeros],
+            'pruned_layers': round(sum(z for z, _ in zeros) / sum(n for _, n in zeros), 5),
+            'weights_1x1': sum(n for _, n in zeros), 'bytes': len(tflite_bytes),
+            'gzip_bytes': len(gzip.compress(tflite_bytes, 9, mtime=0))}

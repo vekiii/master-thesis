@@ -123,6 +123,8 @@ MyDrive/master_rad/
 | 62 | [62_kd_finetune_edgedcnet9_b2s1_nob1_fitnets1x1_mnv2.ipynb](notebooks/62_kd_finetune_edgedcnet9_b2s1_nob1_fitnets1x1_mnv2.ipynb) | T4 GPU | Control for 49: the KD fine-tuning of 49 started from 59 (the network without b1 that was never pruned) |
 | 63 | [63_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_mnv2.ipynb](notebooks/63_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_mnv2.ipynb) | T4 GPU | Unstructured magnitude pruning of model 49: 50 % of the 1×1 weights set to zero gradually, KD fine-tuning |
 | 64 | [64_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_mnv2.ipynb](notebooks/64_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_mnv2.ipynb) | T4 GPU | Unstructured magnitude pruning of model 49: 75 % of the 1×1 weights set to zero gradually, KD fine-tuning |
+| 65 | [65_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_deploy.ipynb](notebooks/65_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_deploy.ipynb) | T4 GPU | QAT of model 63 (50 % zeros) in the deployment form that keeps the zeros → INT8 `.tflite` |
+| 66 | [66_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_deploy.ipynb](notebooks/66_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_deploy.ipynb) | T4 GPU | QAT of model 64 (75 % zeros) in the deployment form that keeps the zeros → INT8 `.tflite` |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
