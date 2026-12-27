@@ -114,6 +114,10 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 64 `64_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_mnv2` | T4 GPU, ~1.5 h (estimate) | 49, 11/12b, **push** (`src/pruning.py`, `src/training.py`) | Unstructured pruning of 49 to 75 % (run `…_dropb1_kd_T4_a09_vkd_sparse75_96_seed25`); independent of 63; compare with 49 and 60 on val |
 | 65 `65_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse50_kd_deploy` | T4 GPU, ~20–30 min (estimate) | 63, 11/12b, **push** (`src/pruning.py`) | QAT of 63 that keeps the zeros (run `…_sparse50_deploy_qat_96_seed25`); writes `<run>_int8.tflite` and its gzip size; independent of 66 |
 | 66 `66_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_sparse75_kd_deploy` | T4 GPU, ~20–30 min (estimate) | 64, 11/12b, **push** (`src/pruning.py`) | QAT of 64 that keeps the zeros (run `…_sparse75_deploy_qat_96_seed25`); writes `<run>_int8.tflite` and its gzip size; independent of 65 |
+| 67 `67_train_edgedcnet9_b2s1_fitnets1x1_hint_seed27` | T4 GPU, ~1.8 h | 11, 23 (nothing new to push) | 39 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_hint_96_seed27`); **chain: 67 → 68 → 69 → 70, one after the other** |
+| 68 `68_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed27` | T4 GPU, ~1–1.5 h | 67, 12b (nothing new to push) | 40 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed27`) |
+| 69 `69_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed27` | T4 GPU, ~1–1.5 h | 68, 11/12b (nothing new to push) | 49 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed27`) |
+| 70 `70_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed27` | T4 GPU, ~20–40 min | 69, 11/12b (nothing new to push) | 52 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed27`); writes `<run>_int8.tflite` (then `eval_tflite.py`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
