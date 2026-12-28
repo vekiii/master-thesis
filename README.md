@@ -129,6 +129,10 @@ MyDrive/master_rad/
 | 68 | [68_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed27.ipynb](notebooks/68_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed27.ipynb) | T4 GPU | 40 with seed 27 (stage 2 from 67) |
 | 69 | [69_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed27.ipynb](notebooks/69_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed27.ipynb) | T4 GPU | 49 with seed 27: model 68 without block b1, KD fine-tuning from MobileNetV2 160 |
 | 70 | [70_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed27.ipynb](notebooks/70_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed27.ipynb) | T4 GPU | 52 with seed 27: QAT of 69 in the deployment form; third seed of the main model |
+| 71 | [71_train_edgedcnet9_b2s1_fitnets1x1_hint_seed28.ipynb](notebooks/71_train_edgedcnet9_b2s1_fitnets1x1_hint_seed28.ipynb) | T4 GPU | 39 with seed 28 (FitNets stage 1, 1×1 regressor); first step of the main model’s chain |
+| 72 | [72_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed28.ipynb](notebooks/72_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed28.ipynb) | T4 GPU | 40 with seed 28 (stage 2 from 71) |
+| 73 | [73_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed28.ipynb](notebooks/73_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed28.ipynb) | T4 GPU | 49 with seed 28: model 72 without block b1, KD fine-tuning from MobileNetV2 160 |
+| 74 | [74_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed28.ipynb](notebooks/74_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed28.ipynb) | T4 GPU | 52 with seed 28: QAT of 73 in the deployment form; fourth seed of the main model |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on

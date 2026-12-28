@@ -118,6 +118,10 @@ checkpoints/<run>/    resumable training state (may be deleted once the run has 
 | 68 `68_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed27` | T4 GPU, ~1–1.5 h | 67, 12b (nothing new to push) | 40 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed27`) |
 | 69 `69_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed27` | T4 GPU, ~1–1.5 h | 68, 11/12b (nothing new to push) | 49 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed27`) |
 | 70 `70_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed27` | T4 GPU, ~20–40 min | 69, 11/12b (nothing new to push) | 52 with `SEED = 27` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed27`); writes `<run>_int8.tflite` (then `eval_tflite.py`) |
+| 71 `71_train_edgedcnet9_b2s1_fitnets1x1_hint_seed28` | T4 GPU, ~1.8 h | 11, 23 (nothing new to push) | 39 with `SEED = 28` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_hint_96_seed28`); **chain: 71 → 72 → 73 → 74, one after the other** |
+| 72 `72_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed28` | T4 GPU, ~1–1.5 h | 71, 12b (nothing new to push) | 40 with `SEED = 28` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_96_seed28`) |
+| 73 `73_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed28` | T4 GPU, ~1–1.5 h | 72, 11/12b (nothing new to push) | 49 with `SEED = 28` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed28`) |
+| 74 `74_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed28` | T4 GPU, ~20–40 min | 73, 11/12b (nothing new to push) | 52 with `SEED = 28` (run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed28`); writes `<run>_int8.tflite` (then `eval_tflite.py`) |
 
 Every notebook starts with a markdown cell that states its runtime, prerequisites and outputs, and a
 configuration cell (`RUN_NAME`, seed, LR, …) that is the only place where settings are changed.
