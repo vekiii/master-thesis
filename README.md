@@ -133,6 +133,12 @@ MyDrive/master_rad/
 | 72 | [72_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed28.ipynb](notebooks/72_train_edgedcnet9_b2s1_fitnets1x1_views_ce_seed28.ipynb) | T4 GPU | 40 with seed 28 (stage 2 from 71) |
 | 73 | [73_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed28.ipynb](notebooks/73_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_mnv2_seed28.ipynb) | T4 GPU | 49 with seed 28: model 72 without block b1, KD fine-tuning from MobileNetV2 160 |
 | 74 | [74_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed28.ipynb](notebooks/74_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_kd_deploy_seed28.ipynb) | T4 GPU | 52 with seed 28: QAT of 73 in the deployment form; fourth seed of the main model |
+| 75 | [75_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2_seed26.ipynb](notebooks/75_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2_seed26.ipynb) | T4 GPU | 53 with seed 26: block b3 removed from model 60 (= 49 with seed 26), KD fine-tuning from MobileNetV2 160 |
+| 76 | [76_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy_seed26.ipynb](notebooks/76_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy_seed26.ipynb) | T4 GPU | 54 with seed 26: QAT of 75 in the deployment form; seed spread of the fast model |
+| 77 | [77_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2_seed27.ipynb](notebooks/77_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2_seed27.ipynb) | T4 GPU | 53 with seed 27: block b3 removed from model 69 (= 49 with seed 27), KD fine-tuning from MobileNetV2 160 |
+| 78 | [78_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy_seed27.ipynb](notebooks/78_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy_seed27.ipynb) | T4 GPU | 54 with seed 27: QAT of 77 in the deployment form; seed spread of the fast model |
+| 79 | [79_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2_seed28.ipynb](notebooks/79_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_mnv2_seed28.ipynb) | T4 GPU | 53 with seed 28: block b3 removed from model 73 (= 49 with seed 28), KD fine-tuning from MobileNetV2 160 |
+| 80 | [80_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy_seed28.ipynb](notebooks/80_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1b3_kd_deploy_seed28.ipynb) | T4 GPU | 54 with seed 28: QAT of 79 in the deployment form; seed spread of the fast model |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
