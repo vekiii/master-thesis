@@ -1,0 +1,403 @@
+{
+  "run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chtaylor10_kd_T4_a09_vkd_96_seed27",
+  "model": {
+    "name": "EdgeDCNet9 stride-1 student of 40 (logits output, BatchNorm, stem 8 filters, zero-padded stem, channels b2..b9 16-16-24-24-48-48-64-64, strides 1-1-1-2-1-2-1-2-1, GMP head) without block b1 (depth pruning) and with channel pruning (Taylor on BN, layer widths of notebook 55), Hinton KD fine-tuning from MobileNetV2 160 on the stored views",
+    "input": [
+      96,
+      96,
+      3
+    ],
+    "weights_init": "trained model 69 (edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed27), pruned channels cut in 2 rounds",
+    "batchnorm": true,
+    "stem_filters": 8,
+    "stem_pad": true,
+    "channels": [
+      8,
+      16,
+      16,
+      24,
+      24,
+      48,
+      48,
+      64,
+      64
+    ],
+    "strides": [
+      1,
+      1,
+      1,
+      2,
+      1,
+      2,
+      1,
+      2,
+      1
+    ],
+    "removed_blocks": [
+      1
+    ],
+    "head": "GlobalMaxPooling2D -> Dropout -> Dense(2) logits (MaxPool2D in the deployment form)",
+    "input_preprocessing": "Rescaling(1/255) inside the model (folded into the stem at deployment)",
+    "params": 16786,
+    "params_deployed": 15106,
+    "bn_channels": 560,
+    "path": "/content/drive/MyDrive/master_rad/models/student/edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_chtaylor10_kd_T4_a09_vkd_96_seed27.keras"
+  },
+  "pruning": {
+    "type": "structured, channels (outputs of the 1x1 convolutions b2..b9)",
+    "base_run": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_96_seed27",
+    "criterion": "Taylor on BatchNorm: mean over images of (gamma dL/dgamma + beta dL/dbeta)^2, L = the KD loss on the stored views of the train split (Molchanov et al. 2019)",
+    "threshold": "layer widths fixed to those chosen by notebook 55 (global Taylor search with the measured latency); the free search of this seed is logged in the rounds (widths_free_search)",
+    "cost": "measured ESP32-S3 latency (results/latency_sweep/latency_espnn_deploy.csv)",
+    "savings_ms": {
+      "2": {
+        "16": 0.0,
+        "8": 0.221
+      },
+      "3": {
+        "16": 0.0,
+        "8": 0.946
+      },
+      "4": {
+        "32": 0.0,
+        "16": 1.461,
+        "24": 0.257
+      },
+      "5": {
+        "32": 0.0,
+        "16": 0.895,
+        "24": 0.283
+      },
+      "6": {
+        "64": 0.0,
+        "32": 0.87,
+        "48": 0.445
+      },
+      "7": {
+        "64": 0.0,
+        "32": 0.604,
+        "48": 0.329
+      },
+      "8": {
+        "128": 0.0,
+        "64": 0.72,
+        "96": 0.436,
+        "112": 0.079
+      },
+      "9": {
+        "128": 0.0,
+        "64": 0.374,
+        "96": 0.191,
+        "112": 0.095
+      }
+    },
+    "val_base_model": {
+      "accuracy": 0.86826,
+      "recall": 0.85044,
+      "specificity": 0.88467
+    },
+    "predicted_latency_ms": 21.51,
+    "rounds": [
+      {
+        "round": 1,
+        "target_ms": 1.2,
+        "scored_images": 103705,
+        "widths_before": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 64,
+          "8": 128,
+          "9": 128
+        },
+        "widths": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 48,
+          "8": 64,
+          "9": 96
+        },
+        "predicted_saving_ms": 1.24,
+        "removed_importance": 1.754982604928744,
+        "widths_free_search": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 48,
+          "8": 64,
+          "9": 96
+        },
+        "free_search_saving_ms": 1.24,
+        "free_search_removed_importance": 1.754982604928745,
+        "total_importance": 2172.418719998753,
+        "widths_chosen_on_each_half": [
+          {
+            "2": 16,
+            "3": 16,
+            "4": 32,
+            "5": 32,
+            "6": 64,
+            "7": 48,
+            "8": 64,
+            "9": 96
+          },
+          {
+            "2": 16,
+            "3": 16,
+            "4": 32,
+            "5": 32,
+            "6": 64,
+            "7": 48,
+            "8": 64,
+            "9": 96
+          }
+        ],
+        "scoring_time_s": 28,
+        "mask_check_max_abs_logit_diff": 6.556510925292969e-07,
+        "val_before_finetuning": {
+          "accuracy": 0.80413,
+          "recall": 0.73511,
+          "specificity": 0.86767
+        },
+        "val_acc_random_channels": [
+          0.6888,
+          0.72004,
+          0.71301,
+          0.56643,
+          0.53562
+        ],
+        "short_finetuning": {
+          "epochs": 5,
+          "best_epoch": 3,
+          "val_after": {
+            "accuracy": 0.84093,
+            "recall": 0.7925,
+            "specificity": 0.8855
+          }
+        }
+      },
+      {
+        "round": 2,
+        "target_ms": 2.4,
+        "scored_images": 103705,
+        "widths_before": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 32,
+          "6": 64,
+          "7": 48,
+          "8": 64,
+          "9": 96
+        },
+        "widths": {
+          "2": 16,
+          "3": 16,
+          "4": 24,
+          "5": 24,
+          "6": 48,
+          "7": 48,
+          "8": 64,
+          "9": 64
+        },
+        "predicted_saving_ms": 2.408,
+        "removed_importance": 11.936232877376936,
+        "widths_free_search": {
+          "2": 16,
+          "3": 16,
+          "4": 32,
+          "5": 24,
+          "6": 48,
+          "7": 32,
+          "8": 64,
+          "9": 64
+        },
+        "free_search_saving_ms": 2.426,
+        "free_search_removed_importance": 9.485641606782925,
+        "total_importance": 5719.087802507355,
+        "widths_chosen_on_each_half": [
+          {
+            "2": 16,
+            "3": 16,
+            "4": 32,
+            "5": 24,
+            "6": 48,
+            "7": 32,
+            "8": 64,
+            "9": 64
+          },
+          {
+            "2": 16,
+            "3": 16,
+            "4": 32,
+            "5": 24,
+            "6": 48,
+            "7": 32,
+            "8": 64,
+            "9": 64
+          }
+        ],
+        "scoring_time_s": 22,
+        "mask_check_max_abs_logit_diff": 4.76837158203125e-07,
+        "val_before_finetuning": {
+          "accuracy": 0.58014,
+          "recall": 0.80445,
+          "specificity": 0.37367
+        },
+        "val_acc_random_channels": [
+          0.5207,
+          0.48043,
+          0.5207,
+          0.5207,
+          0.53858
+        ]
+      }
+    ],
+    "finetuning": "5 epochs between the rounds, then the full training recipe of 40 from the pruned weights, loss = the KD recipe of 28 (T 4, alpha 0.9, teacher MobileNetV2 160; Adam 1e-3, LR plateau, early stopping on the val KD loss)"
+  },
+  "config": {
+    "seed": 27,
+    "batch": 128,
+    "lr": 0.001,
+    "lr_schedule": {
+      "type": "reduce_on_plateau",
+      "monitor": "val_loss",
+      "min_delta": 0.001,
+      "factor": 0.5,
+      "patience": 8,
+      "min_lr": 1e-05
+    },
+    "optimizer": "Adam",
+    "dropout": 0.1,
+    "output": "logits",
+    "loss": "alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE",
+    "kd": {
+      "type": "Hinton",
+      "temperature": 4.0,
+      "alpha": 0.9,
+      "alpha_meaning": "weight of the distillation term",
+      "teacher": "teacher_mobilenetv2_160_seed25",
+      "teacher_dtype": "float32",
+      "teacher_input": 160,
+      "targets": "teacher_mobilenetv2_160_seed25_k32_seed25",
+      "views_per_image": 32,
+      "view_choice": "one of the K stored views per image and step, seeded generator",
+      "attention_transfer": null,
+      "fitnets": null
+    },
+    "class_weights": null,
+    "early_stopping": {
+      "monitor": "val_loss",
+      "patience": 20,
+      "min_delta": 0.001,
+      "val_loss": "the training loss (alpha * T^2 * KL(teacher_T || student_T) + (1 - alpha) * softmax CE) on the clean val images"
+    },
+    "augmentation": {
+      "views": "the 32 stored views of notebook 11 (as 28)",
+      "hflip": 0.5,
+      "rotation_deg": 10.0,
+      "fill": "reflect",
+      "brightness": 0.15,
+      "contrast": 0.2,
+      "saturation": 0.2
+    },
+    "mixed_precision": false,
+    "deterministic": true
+  },
+  "training": {
+    "epochs_run": 41,
+    "best_epoch": 21,
+    "best_val_loss": 0.77183,
+    "best_val_acc": 0.85507,
+    "best_val_ce": 0.36581,
+    "best_val_kd": 0.81694,
+    "best_val_at": null,
+    "mean_epoch_time_s": 43.5,
+    "total_train_time_min": 29.7,
+    "lr_at_best_epoch": 0.0005000000237487257,
+    "final_lr": 0.0001250000059371814,
+    "lr_reductions": [
+      {
+        "after_epoch": 19,
+        "lr": 0.0005000000237487257
+      },
+      {
+        "after_epoch": 29,
+        "lr": 0.0002500000118743628
+      },
+      {
+        "after_epoch": 37,
+        "lr": 0.0001250000059371814
+      }
+    ]
+  },
+  "metrics_float32": {
+    "val": {
+      "n": 11523,
+      "accuracy": 0.85507,
+      "precision": 0.85935,
+      "recall": 0.83415,
+      "f1": 0.84656,
+      "specificity": 0.87433,
+      "balanced_accuracy": 0.85424,
+      "confusion": {
+        "tp": 4607,
+        "fp": 754,
+        "tn": 5246,
+        "fn": 916
+      },
+      "roc_auc": 0.93271
+    },
+    "test": {
+      "n": 8059,
+      "accuracy": 0.84489,
+      "precision": 0.84091,
+      "recall": 0.82763,
+      "f1": 0.83422,
+      "specificity": 0.8603,
+      "balanced_accuracy": 0.84396,
+      "confusion": {
+        "tp": 3145,
+        "fp": 595,
+        "tn": 3664,
+        "fn": 655
+      },
+      "roc_auc": 0.92357
+    }
+  },
+  "calibration_float32": {
+    "val": {
+      "accuracy": 0.85507,
+      "mean_confidence": 0.91054,
+      "ece": 0.05592,
+      "nll": 0.36581
+    },
+    "test": {
+      "accuracy": 0.84489,
+      "mean_confidence": 0.91057,
+      "ece": 0.06567,
+      "nll": 0.39167
+    }
+  },
+  "teacher_agreement_test": {
+    "decision_agreement": 0.86835,
+    "student_right_teacher_wrong": 172,
+    "student_wrong_teacher_right": 889
+  },
+  "env": {
+    "python": "3.13.18",
+    "tensorflow": "2.22.0",
+    "tf_keras": "2.22.0",
+    "numpy": "2.4.6",
+    "gpu": "Tesla T4",
+    "git": "465f7af Update results.md with INT8 model evaluations and analysis adjustments"
+  },
+  "session_time_s": 2379
+}
