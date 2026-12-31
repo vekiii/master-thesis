@@ -3666,8 +3666,8 @@ fine-tuning), the even ones 54 (QAT in the deployment form); only the seed diffe
 * **Training:** 75: 123 epochs (best 103), 76 min; 77: 105 (85), 63 min; 79: 80 (60), 50 min. QAT: 76: 34 (24), 23 min;
   78: 29 (19), 20 min; 80: 22 (12), 16 min. Right after the block is removed val accuracy is 0.508 / 0.520 / 0.523 (chance level).
 * **Checks:** deployment form vs the trained model on val max |Δ logit| ≤ 1.4·10⁻⁵; all three INT8 files 85,240 B (= 54), no
-  float tensors, no MUL / REDUCE_MAX, 99.2–99.5 % equal decisions with the QAT Keras model on the calibration images. **The INT8
-  files are not evaluated yet;** 76, 78 and 80 below are the QAT Keras models (fake quantization). The key `val_base_model_49` in the
+  float tensors, no MUL / REDUCE_MAX, 99.2–99.5 % equal decisions with the QAT Keras model on the calibration images. 76, 78 and 80 in the
+  first table are the QAT Keras models (fake quantization); their INT8 files are evaluated on the PC (below). The key `val_base_model_49` in the
   JSON files is a leftover name; the value is that of the actual base (60 / 69 / 73).
 
 | Model | Val acc | Test acc | Precision | Recall | Spec. | ROC AUC | ECE | Missed persons | False alarms |
@@ -3684,10 +3684,13 @@ fine-tuning), the even ones 54 (QAT in the deployment form); only the seed diffe
 | Without b1 and b3, float (53 / 75 / 77 / 79) | 0.8576 | 0.8578 | 0.8621 | 0.8577 | 0.8588 ± 0.0022 | ±0.0036 | 0.8643 ± 0.0049 |
 | **Fast model, QAT Keras (54 / 76 / 78 / 80)** | 0.8547 | 0.8611 | 0.8595 | 0.8551 | **0.8576 ± 0.0032** | ±0.0051 | 0.8626 ± 0.0025 |
 | Main model, QAT Keras (52 / 61 / 70 / 74) | 0.8671 | 0.8635 | 0.8587 | 0.8625 | 0.8629 ± 0.0035 | ±0.0055 | 0.8710 ± 0.0023 |
+| **Fast model, INT8 file on PC** | 0.8548 | 0.8611 | 0.8592 | 0.8572 | **0.8581 ± 0.0027** | ±0.0043 | |
+| Main model, INT8 file on PC | 0.8686 | 0.8639 | 0.8590 | 0.8620 | 0.8634 ± 0.0040 | ±0.0064 | |
 
 | Price of block b3, paired by seed (pp) | seed 25 | seed 26 | seed 27 | seed 28 | mean | 95 % t-interval | paired t-test |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Test, QAT Keras (fast − main) | −1.24 | −0.24 | +0.09 | −0.74 | **−0.53** | ±0.93 | p = 0.16 |
+| **Test, INT8 file (fast − main)** | −1.38 | −0.27 | +0.01 | −0.48 | **−0.53** | ±0.95 | p = 0.18 |
 | Val, QAT Keras (fast − main) | −1.09 | −0.55 | −0.58 | −1.13 | **−0.84** | ±0.50 | p = 0.013 |
 | Test, float (with b1 and b3 removed − only b1 removed) | −0.57 | −0.25 | 0.00 | −0.30 | −0.28 | ±0.37 | p = 0.10 |
 | Val, float | −1.56 | +0.54 | −0.44 | −0.43 | −0.47 | ±1.37 | p = 0.35 |
@@ -3706,9 +3709,11 @@ McNemar (exact, test, QAT Keras): 76 vs 61 328 / 347 (−0.24 pp, p = 0.49), 78 
 
 **Analysis.**
 
-* **The fast model reaches the 85 % goal with all four seeds:** 0.8576 ± 0.0032 (range 85.5–86.1 %), at 18.30 ms, −23 % latency
-  against the main model. The margin is small: the lower end of the 95 % interval of the mean is 85.25 %. To be confirmed with
-  the INT8 files.
+* **The number to cite for the fast model: 85.8 % ± 0.3 pp (INT8, four seeds, range 85.5–86.1 %, 95 % t-interval ±0.4 pp)**, at
+  18.30 ms, −23 % latency against the main model. All four seeds are above the 85 % goal, with a small margin.
+* **The integer conversion is lossless here too:** INT8 file minus QAT Keras model +0.01, 0.00, −0.04, +0.21 pp; 99.0–99.2 % equal
+  decisions. McNemar on the INT8 files: 76 vs 61 333 / 355 (−0.27 pp, p = 0.42), 78 vs 70 353 / 352 (+0.01, p = 1.0), 80 vs 74
+  352 / 391 (−0.48, p = 0.16).
 * **Block b3 costs less than seed 25 suggested.** The single pair 54 vs 52 gave −1.24 pp (INT8: −1.38 pp, p = 6·10⁻⁵); over four
   seeds the mean is −0.53 pp on test and −0.84 pp on val. In seed 25 the main model had its best run and the fast model its
   worst. A small McNemar p between two single runs did not measure the price of the block.
@@ -3719,7 +3724,8 @@ McNemar (exact, test, QAT Keras): 76 vs 61 328 / 347 (−0.24 pp, p = 0.49), 78 
   persons and images without a person are practically unchanged. This suggests that b3, a block at 48×48, helps with persons that
   cover little of the image. Persons below 10 % of the image (n = 2,049), paired by seed: QAT Keras −3.0, −1.4, +0.3, −1.1 pp (mean
   −1.3, p = 0.15); float −1.8, −3.5, +1.0, −3.2 pp (mean −1.9, p = 0.16). Three of four seeds agree, but the spread is large, and part
-  of a recall change can come from a shifted operating point. Write "indicates", not "shows".
+  of a recall change can come from a shifted operating point. INT8 files: persons below 10 % −2.5, −1.2, −0.1, −0.6 pp (mean −1.1,
+  p = 0.12), larger persons −0.1; images without a person also lose a little (−0.5, −0.1, −0.7, −0.5 pp, p = 0.042). Write "indicates", not "shows".
 * **QAT has no systematic effect here either:** −0.29, +0.34, −0.26, −0.26 pp (mean −0.12, p = 0.49).
 * **Roles unchanged:** 52 is the main model, 54 the fast option. 57 (−59 % parameters) still has one seed.
 
@@ -3836,6 +3842,9 @@ in the training notebook (not a deployable file).
 | 52 with seed 28 (notebook 74) @96 | INT8 QAT `.tflite` | PC | 0.8620 | 0.8692 | 0.8326 | 0.8505 | 0.8882 | 0.9340 | 3164 / 476 / 3783 / 636 |
 | 53 deploy + QAT, without b1 and b3 (notebook 54) @96 | INT8 QAT `.tflite` | PC | 0.8548 | 0.8558 | 0.8324 | 0.8439 | 0.8749 | 0.9301 | 3163 / 533 / 3726 / 637 |
 | 53 deploy + QAT, without b1 and b3 (notebook 54) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8548 | 0.8558 | 0.8324 | 0.8439 | 0.8749 | 0.9301 | 3163 / 533 / 3726 / 637 |
+| 54 with seed 26 (notebook 76) @96 | INT8 QAT `.tflite` | PC | 0.8611 | 0.8622 | 0.8397 | 0.8508 | 0.8802 | 0.9326 | 3191 / 510 / 3749 / 609 |
+| 54 with seed 27 (notebook 78) @96 | INT8 QAT `.tflite` | PC | 0.8592 | 0.8556 | 0.8437 | 0.8496 | 0.8730 | 0.9322 | 3206 / 541 / 3718 / 594 |
+| 54 with seed 28 (notebook 80) @96 | INT8 QAT `.tflite` | PC | 0.8572 | 0.8634 | 0.8282 | 0.8454 | 0.8831 | 0.9319 | 3147 / 498 / 3761 / 653 |
 | 55 deploy + QAT, without b1, fewer channels (notebook 57) @96 | INT8 QAT `.tflite` | PC | 0.8583 | 0.8621 | 0.8326 | 0.8471 | 0.8812 | 0.9314 | 3164 / 506 / 3753 / 636 |
 | 55 deploy + QAT, without b1, fewer channels (notebook 57) @96 | INT8 QAT `.tflite` | ESP32-S3, ESP-NN | 0.8583 | 0.8621 | 0.8326 | 0.8471 | 0.8812 | 0.9314 | 3164 / 506 / 3753 / 636 |
 | 63 deploy + QAT, 50 % zeros (notebook 65) @96 | INT8 QAT `.tflite` | PC | 0.8608 | 0.8514 | 0.8537 | 0.8526 | 0.8671 | 0.9361 | 3244 / 566 / 3693 / 556 |
@@ -4245,7 +4254,7 @@ Flash = size of the `.tflite` model.
 | 48 = 40 without block b1 (depth pruning, CE fine-tuning; PTQ, float 0.8540) | INT8, ESP-NN | 0.8465 | **23.91 ms** | 102,748 B | internal SRAM | 82,536 B |
 | **★ 52 = 40 without block b1 (depth pruning, KD fine-tuning), deploy + QAT (main model)** | INT8 (QAT), ESP-NN | **0.8686** | **23.92 ms** | 102,796 B | internal SRAM | 88,440 B |
 | 61 = 52 with seed 26 (INT8, four seeds 52 / 61 / 70 / 74: **0.8634 ± 0.0040**) | INT8 (QAT), ESP-NN | 0.8639 | **23.92 ms** | 102,796 B | internal SRAM | 88,440 B |
-| **54 = 40 without blocks b1 and b3 (KD fine-tuning), deploy + QAT (fast option; four seeds, QAT Keras: 0.8576 ± 0.0032)** | INT8 (QAT), ESP-NN | **0.8548** | **18.30 ms** | 105,340 B | internal SRAM | 85,240 B |
+| **54 = 40 without blocks b1 and b3 (KD fine-tuning), deploy + QAT (fast option; INT8, four seeds 54 / 76 / 78 / 80: 0.8581 ± 0.0027)** | INT8 (QAT), ESP-NN | **0.8548** | **18.30 ms** | 105,340 B | internal SRAM | 85,240 B |
 | **57 = 40 without block b1, channel pruning (15,106 parameters, KD fine-tuning), deploy + QAT (smallest)** | INT8 (QAT), ESP-NN | **0.8583** | **21.79 ms** | 100,492 B | internal SRAM | **60,272 B** |
 | 28 | FP32, TFLM reference | 0.8563 | 813.03 ms | 318,456 B | PSRAM | 169,692 B |
 | 28 | INT8, TFLM reference (no ESP-NN) | 0.8557 | 2,566.59 ms | 87,932 B | internal SRAM | 82,936 B |
