@@ -145,6 +145,7 @@ MyDrive/master_rad/
 | 84 | [84_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy_seed27.ipynb](notebooks/84_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy_seed27.ipynb) | T4 GPU | 57 with seed 27: QAT of 83 in the deployment form; seed spread of the smallest model |
 | 85 | [85_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_mnv2_seed28.ipynb](notebooks/85_prune_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_mnv2_seed28.ipynb) | T4 GPU | 55 with seed 28: channel pruning of model 73 (= 49 with seed 28) to the layer widths of 55, channels chosen by the Taylor scores of this model, KD fine-tuning |
 | 86 | [86_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy_seed28.ipynb](notebooks/86_qat_edgedcnet9_b2s1_fitnets1x1_drop_b1_channels10_kd_deploy_seed28.ipynb) | T4 GPU | 57 with seed 28: QAT of 85 in the deployment form; seed spread of the smallest model |
+| 87 | [87_train_edgedcnet9_b2s1_views_ce_es40.ipynb](notebooks/87_train_edgedcnet9_b2s1_views_ce_es40.ipynb) | T4 GPU | 35 (CE on the stored views, the control of AT / KD / FitNets) continued with early-stopping patience 40 instead of 20: is part of those gains only a longer training? |
 
 To run a notebook: in Colab, *File → Upload notebook*, then *Runtime → Run all*. Notebooks from 02 on clone this
 repository to import `src/`, so push before running them. Training notebooks resume from their last checkpoint on
