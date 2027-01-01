@@ -3897,8 +3897,12 @@ b9 +0.31 ms, together 0.53 ms for 28,672 weights (about 4.4 CPU cycles per weigh
   reduction of the zip size, provided the weights are stored packed and the firmware can unpack them.
 * **It saves neither RAM nor time.** The expanded layer (up to 16 KB for b9) fits into arena memory that is free at that
   point, because the peak of the arena is in the early 48×48 layers; so the arena does not grow either.
-* **32 groups are pointless here:** the models are quantized per channel, so every channel needs its own table, and with
-  64–128 weights per channel a table of 32 values costs as much as the shorter indices save.
+* **Why 32 groups are not trained** (the mentor's report suggests 16 and 32): the models are quantized per channel, so every channel
+  needs its own table, and with only 64–128 weights per channel a table of 32 values costs about as much as the 5-bit indices save. Per
+  layer of 52: b7 4,096 → 4,612 B and b8 8,192 → 9,220 B (both would grow), b9 16,384 → 14,340 B; so only b9 gains and the model shrinks
+  by 2.9 %. In 57 (48–64 weights per channel) no layer gains. 8 groups are tested instead: with 16 they cover the range in which the
+  model really becomes smaller. This follows from the size of these layers, not from the accuracy, which was not measured for 32
+  groups; in a network with many more weights per channel 32 groups would pay off.
 * **Since the tables are per channel anyway, every channel can have its own centroids at no extra storage.** This is a finer
   grouping than one set of centroids per layer, so it should be the variant to train.
 * **Channel pruning remains the stronger size reduction:** 57 has 38,688 B and is 2.1 ms faster than 52. Clustering on top of 57
