@@ -30,6 +30,7 @@ Literature and reading list: [references.md](references.md); published VWW numbe
 |--------|---------|
 | `scripts/prepare_eval_data.py 160 96 [--calib-only]` | once: local cache (`../cache/`) with the test split as uint8 arrays sorted by image_id and the fixed calibration set (1500 train images, 750 person / 750 no person; id list in `calibration/vww_calib_1500.csv`) |
 | `scripts/convert_tflite.py <model.keras> ...` | `.tflite` next to the Keras model: fully INT8 PTQ (int8 input/output, fixed 1500-image calibration set) and unquantized FP32 |
+| `scripts/strip_names.py <model.tflite> ...` | copy of a `.tflite` without the tensor names (`<model>_nonames.tflite`, about 20 KB smaller, identical outputs) |
 | `scripts/eval_tflite.py <model.tflite> [--limit 50]` | Python TFLite interpreter (INT8 or FP32) on the test split → `results/<run>/<artifact>_pc.json` + per-image outputs and stage times |
 | `scripts/mcu_run.py <model.tflite> [--limit 50]` | same test images on the ESP32-S3 → `results/<run>/<artifact>_mcu_<espnn\|ref>.json`: per-stage times, bench latency, RAM, output match with the PC |
 

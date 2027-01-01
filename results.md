@@ -3572,7 +3572,16 @@ nothing changes in the flash of the board.
 
 Side observation: the tensor names take about 19–21 KB of these files (19,349 B of the 88,440 B of 52, counted as printable
 text in the file). They are not needed for the inference, so shorter names would make the file in flash smaller without
-changing the network. Not done.
+changing the network. Measured 2027-01-01 with `scripts/strip_names.py` (every field except the names unchanged, outputs identical on
+the calibration images: 1,500 for 52, 300 for 54 and 57; latency and RAM on the board not measured yet):
+
+| INT8 file | With names | Without names | Change | gzip |
+|---|---:|---:|---:|---:|
+| 52 (main) | 88,440 B | 68,560 B | −22.5 % | 48,061 → 46,858 B |
+| 54 (fast) | 85,240 B | 66,568 B | −21.9 % | 47,010 → 45,859 B |
+| 57 (smallest) | 60,272 B | 38,688 B | −35.8 % | 24,251 → 23,074 B |
+
+Without the names 57 is 44 % smaller than 52 (with them 32 %): the names hide part of the effect of channel pruning on the file size.
 
 ### Main model with a third seed (notebooks 67 → 68 → 69 → 70, seed 27, 2026-12-28)
 

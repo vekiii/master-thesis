@@ -180,6 +180,16 @@ slow input MUL (~9.6 ms) and REDUCE_MAX (~3.8 ms) on the ESP32-S3. The script fi
 against the original on the calibration images and stops if the logits differ by more than 1e-3. Results of these
 files go to `results/<run>/int8_deploy_*` (eval_tflite.py / mcu_run.py as usual).
 
+### 6b. Copy without the tensor names (smaller file, same network)
+
+```powershell
+& $py scripts/strip_names.py "$students/<run>_int8.tflite"      # -> <run>_int8_nonames.tflite (+ .json), original untouched
+```
+
+Removes the tensor names, which the interpreters do not need (about 20 KB per file). Writes nothing unless every other field is
+unchanged and the outputs are identical on the calibration images. Results go to `results/<run>/int8_nonames_*`. For
+`mcu_run.py --profile` use the original file (layer names come from the tensor names).
+
 ## 7. Evaluation on the laptop (Python TFLite interpreter)
 
 ```powershell
