@@ -1,0 +1,212 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed25_int8",
+  "variant": "packed",
+  "board": {
+    "firmware": "vww_bench 6",
+    "idf": "v5.5.6",
+    "esp_nn": true,
+    "cpu_mhz": 240,
+    "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x",
+    "model_bytes": 88440,
+    "model_crc32": 1247477401,
+    "model_ok": true,
+    "model_error": "",
+    "arena_loc": "internal",
+    "arena_size": 253952,
+    "arena_used_bytes": 102796,
+    "input": {
+      "shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "type": "int8",
+      "bytes": 27648,
+      "scale": 1,
+      "zero_point": -128
+    },
+    "output": {
+      "shape": [
+        1,
+        2
+      ],
+      "type": "int8",
+      "bytes": 2,
+      "scale": 0.0709187537,
+      "zero_point": -14
+    },
+    "packed_weights": true,
+    "packed_tensors": 0,
+    "packed_tensors_prepared": 0,
+    "heap_internal_total": 341092,
+    "heap_internal_free": 56960,
+    "heap_internal_min_free": 56960,
+    "heap_internal_largest": 28160,
+    "heap_psram_total": 8388608,
+    "heap_psram_free": 8368528,
+    "heap_psram_min_free": 8368528,
+    "arena_internal_reserve": 24576,
+    "main_stack_free_min": 14828
+  },
+  "summary": {
+    "n": 20,
+    "ops": 24,
+    "sum_ops_us": 23936.3,
+    "invoke_us": 23979.2
+  },
+  "ops": [
+    {
+      "index": 0,
+      "op": "PAD",
+      "us": 170.6,
+      "layer": "quant_stem_pad"
+    },
+    {
+      "index": 1,
+      "op": "CONV_2D",
+      "us": 1744.7,
+      "layer": "quant_stem_bn"
+    },
+    {
+      "index": 2,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 4051.2,
+      "layer": "quant_b2_dw_relu6"
+    },
+    {
+      "index": 3,
+      "op": "CONV_2D",
+      "us": 2733.6,
+      "layer": "quant_b2_pw_relu6"
+    },
+    {
+      "index": 4,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 3184.7,
+      "layer": "quant_b3_dw_relu6"
+    },
+    {
+      "index": 5,
+      "op": "CONV_2D",
+      "us": 2309.8,
+      "layer": "quant_b3_pw_relu6"
+    },
+    {
+      "index": 6,
+      "op": "PAD",
+      "us": 129.7,
+      "layer": "quant_b4_pad"
+    },
+    {
+      "index": 7,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 804.9,
+      "layer": "quant_b4_dw_relu6"
+    },
+    {
+      "index": 8,
+      "op": "CONV_2D",
+      "us": 1189.1,
+      "layer": "quant_b4_pw_relu6"
+    },
+    {
+      "index": 9,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 1609.5,
+      "layer": "quant_b5_dw_relu6"
+    },
+    {
+      "index": 10,
+      "op": "CONV_2D",
+      "us": 1271.7,
+      "layer": "quant_b5_pw_relu6"
+    },
+    {
+      "index": 11,
+      "op": "PAD",
+      "us": 69.2,
+      "layer": "quant_b6_pad"
+    },
+    {
+      "index": 12,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 414.8,
+      "layer": "quant_b6_dw_relu6"
+    },
+    {
+      "index": 13,
+      "op": "CONV_2D",
+      "us": 660.5,
+      "layer": "quant_b6_pw_relu6"
+    },
+    {
+      "index": 14,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 828.1,
+      "layer": "quant_b7_dw_relu6"
+    },
+    {
+      "index": 15,
+      "op": "CONV_2D",
+      "us": 801.5,
+      "layer": "quant_b7_pw_relu6"
+    },
+    {
+      "index": 16,
+      "op": "PAD",
+      "us": 38.7,
+      "layer": "quant_b8_pad"
+    },
+    {
+      "index": 17,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 227.4,
+      "layer": "quant_b8_dw_relu6"
+    },
+    {
+      "index": 18,
+      "op": "CONV_2D",
+      "us": 482.1,
+      "layer": "quant_b8_pw_relu6"
+    },
+    {
+      "index": 19,
+      "op": "DEPTHWISE_CONV_2D",
+      "us": 447.1,
+      "layer": "quant_b9_dw_relu6"
+    },
+    {
+      "index": 20,
+      "op": "CONV_2D",
+      "us": 743.1,
+      "layer": "quant_b9_pw_relu6"
+    },
+    {
+      "index": 21,
+      "op": "MAX_POOL_2D",
+      "us": 10.3,
+      "layer": "quant_gmp_pool"
+    },
+    {
+      "index": 22,
+      "op": "RESHAPE",
+      "us": 3.5,
+      "layer": "quant_gmp"
+    },
+    {
+      "index": 23,
+      "op": "FULLY_CONNECTED",
+      "us": 10.9,
+      "layer": "quant_logits"
+    }
+  ],
+  "per_op_type_us": {
+    "PAD": 408.19999999999993,
+    "CONV_2D": 11936.100000000002,
+    "DEPTHWISE_CONV_2D": 11567.699999999999,
+    "MAX_POOL_2D": 10.3,
+    "RESHAPE": 3.5,
+    "FULLY_CONNECTED": 10.9
+  }
+}

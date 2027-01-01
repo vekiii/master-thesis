@@ -1,0 +1,152 @@
+{
+  "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x1_views_dropb1_kd_T4_a09_vkd_deploy_qat_96_seed25_int8_cl8_packed",
+  "where": "ESP32-S3",
+  "variant": "packed",
+  "board": {
+    "firmware": "vww_bench 6",
+    "idf": "v5.5.6",
+    "esp_nn": true,
+    "cpu_mhz": 240,
+    "model": "edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_fitnets1x",
+    "model_bytes": 53272,
+    "model_crc32": 1996534186,
+    "model_ok": true,
+    "model_error": "",
+    "arena_loc": "internal",
+    "arena_size": 253952,
+    "arena_used_bytes": 102812,
+    "input": {
+      "shape": [
+        1,
+        96,
+        96,
+        3
+      ],
+      "type": "int8",
+      "bytes": 27648,
+      "scale": 1,
+      "zero_point": -128
+    },
+    "output": {
+      "shape": [
+        1,
+        2
+      ],
+      "type": "int8",
+      "bytes": 2,
+      "scale": 0.0709187537,
+      "zero_point": -14
+    },
+    "packed_weights": true,
+    "packed_tensors": 3,
+    "packed_tensors_prepared": 3,
+    "heap_internal_total": 341092,
+    "heap_internal_free": 56960,
+    "heap_internal_min_free": 56960,
+    "heap_internal_largest": 28160,
+    "heap_psram_total": 8388608,
+    "heap_psram_free": 8368528,
+    "heap_psram_min_free": 8368528,
+    "arena_internal_reserve": 24576,
+    "main_stack_free_min": 14828
+  },
+  "tflite_bytes": 53272,
+  "images": 1,
+  "arena_mode": "auto",
+  "latency_bench_us": {
+    "n": 50,
+    "mean_us": 24411.3,
+    "min_us": 24408,
+    "max_us": 24423,
+    "std_us": 3.4
+  },
+  "timing_ms": {
+    "load": {
+      "mean": 0.035,
+      "median": 0.035,
+      "p95": 0.035,
+      "min": 0.035,
+      "max": 0.035
+    },
+    "rx": {
+      "mean": 138.498,
+      "median": 138.498,
+      "p95": 138.498,
+      "min": 138.498,
+      "max": 138.498
+    },
+    "preprocess": {
+      "mean": 1.162,
+      "median": 1.162,
+      "p95": 1.162,
+      "min": 1.162,
+      "max": 1.162
+    },
+    "invoke": {
+      "mean": 25.277,
+      "median": 25.277,
+      "p95": 25.277,
+      "min": 25.277,
+      "max": 25.277
+    },
+    "postprocess": {
+      "mean": 0.051,
+      "median": 0.051,
+      "p95": 0.051,
+      "min": 0.051,
+      "max": 0.051
+    },
+    "link": {
+      "mean": 2.877,
+      "median": 2.877,
+      "p95": 2.877,
+      "min": 2.877,
+      "max": 2.877
+    },
+    "grouped": {
+      "preprocess": {
+        "mean": 1.162,
+        "median": 1.162,
+        "p95": 1.162,
+        "min": 1.162,
+        "max": 1.162
+      },
+      "inference": {
+        "mean": 25.277,
+        "median": 25.277,
+        "p95": 25.277,
+        "min": 25.277,
+        "max": 25.277
+      },
+      "postprocess": {
+        "mean": 0.051,
+        "median": 0.051,
+        "p95": 0.051,
+        "min": 0.051,
+        "max": 0.051
+      },
+      "total": {
+        "mean": 167.9,
+        "median": 167.9,
+        "p95": 167.9,
+        "min": 167.9,
+        "max": 167.9
+      },
+      "data_io": {
+        "mean": 141.41,
+        "median": 141.41,
+        "p95": 141.41,
+        "min": 141.41,
+        "max": 141.41
+      }
+    }
+  },
+  "wall_s": 0.2,
+  "match_pc": {
+    "identical_images": 1,
+    "images": 1,
+    "same_decision": 1,
+    "max_abs_diff_lsb": 0
+  },
+  "postprocess_matches_pc_rule": true
+}

@@ -3871,6 +3871,39 @@ McNemar (exact, test, QAT Keras): 82 vs 61 314 / 340 (p = 0.33), 84 vs 70 320 / 
   fine-tuning (56 vs 55) is still shown with seed 25 only.
 * **Roles unchanged:** 52 main, 54 fast, 57 smallest (choose it only when flash is the limit).
 
+### Weight clustering: the cost on the ESP32-S3, measured before any training (2027-01-01)
+
+As with the width variants of the pruning, the cost was measured first on an untrained stand-in: the weights of the three largest 1×1
+convolutions of 52 (b7–b9, 28,672 of 36,352 weights) were grouped with k-means without any training and packed as 4- or 3-bit indices into
+per-channel tables (`scripts/pack_weights.py --cluster`). The firmware build `packed` (vww_bench 6, ESP-NN) expands them into the tensor
+arena at every Invoke and then runs the regular ESP-NN kernel. **The accuracy of these files is meaningless and was not evaluated;** flash,
+latency and RAM do not depend on the weight values. All sizes are without tensor names, all runs on the same `packed` firmware
+(50 consecutive Invokes).
+
+| Model 52, b7–b9 | Flash (model) | Latency | RAM (tensor arena) |
+|---|---:|---:|---:|
+| ordinary weights (control) | 68,560 B | 23.88 ms | 102,796 B |
+| **16 groups (4 bits)** | **59,416 B (−13.3 %)** | 24.46 ms (+0.58 ms, +2.4 %) | 102,812 B |
+| **8 groups (3 bits)** | **53,272 B (−22.3 %)** | 24.41 ms (+0.53 ms, +2.2 %) | 102,812 B |
+| 32 groups (5 bits), only computed | 66,568 B (−2.9 %) | – | – |
+
+The outputs of the bench image equal those of the unpacked file on the PC. The control on the `packed` firmware is as fast as on the
+ordinary ESP-NN build (23.91 ms), so the new firmware costs nothing by itself. Time per layer (16 groups − control): b7 +0.06, b8 +0.16,
+b9 +0.31 ms, together 0.53 ms for 28,672 weights (about 4.4 CPU cycles per weight); all other operators are unchanged.
+
+**Analysis.**
+
+* **Clustering can save flash on the board, at a small price:** up to 15 KB (−22 %) for about half a millisecond. It is not only a
+  reduction of the zip size, provided the weights are stored packed and the firmware can unpack them.
+* **It saves neither RAM nor time.** The expanded layer (up to 16 KB for b9) fits into arena memory that is free at that
+  point, because the peak of the arena is in the early 48×48 layers; so the arena does not grow either.
+* **32 groups are pointless here:** the models are quantized per channel, so every channel needs its own table, and with
+  64–128 weights per channel a table of 32 values costs as much as the shorter indices save.
+* **Since the tables are per channel anyway, every channel can have its own centroids at no extra storage.** This is a finer
+  grouping than one set of centroids per layer, so it should be the variant to train.
+* **Channel pruning remains the stronger size reduction:** 57 has 38,688 B and is 2.1 ms faster than 52. Clustering on top of 57
+  would give 36,840 B (16 groups) or 34,248 B (8 groups); these are computed sizes.
+
 ## VWW – test split (COCO minival, 8,059 images)
 
 Statistical resolution: at ~79 % accuracy on 8,059 images the standard error of an accuracy is
