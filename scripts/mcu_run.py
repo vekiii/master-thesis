@@ -1,6 +1,7 @@
 """Runs an INT8 or FP32 .tflite on the ESP32-S3 (firmware/vww_bench 3+) over the USB-UART bridge and measures it.
 
-  python scripts/mcu_run.py --flash-firmware espnn|ref         write a firmware build (ESP-NN or TFLM reference)
+  python scripts/mcu_run.py --flash-firmware espnn|ref|packed  write a firmware build (ESP-NN, TFLM reference, or
+                                                               ESP-NN + packed weights for <model>_packed.tflite)
   python scripts/mcu_run.py <model.tflite> --limit 50          smoke test (not recorded)
   python scripts/mcu_run.py <model.tflite>                     full test split (recorded in results/)
   python scripts/mcu_run.py <model.tflite> --bench-only        latency/RAM only (one image + timed Invokes)
@@ -12,7 +13,9 @@ Every test image is sent as raw uint8 pixels; the board quantizes them with the 
 (src/tflite_utils.input_lut), so both get bit-identical input tensors (FP32 model: the board converts the pixels to
 float32, as the PC does). The board returns the raw outputs (int8, or float32 for an FP32 model), its decision and
 the stage times. Outputs are compared image by image with results/<run>/<artifact>_pc_outputs.csv.
-Results (full runs): results/<run>/<artifact>_mcu_<espnn|ref>.json and ..._outputs.csv, with per-image stage times:
+A packed file (scripts/pack_weights.py) is compared with its unpacked file, which the PC interpreter can read.
+Without saved PC outputs, up to 50 images are compared with the interpreter directly.
+Results (full runs): results/<run>/<artifact>_mcu_<espnn|ref|packed>.json and ..._outputs.csv, with per-image stage times:
 load (laptop disk), rx (UART receive + CRC on the board), preprocess, invoke (pure inference), postprocess (board),
 link (rest of the round trip). The board receives raw uint8 pixels and quantizes them itself.
 """
@@ -34,7 +37,9 @@ PORT = 'COM3'
 BAUD = 2_000_000
 MODEL_OFFSET = 0x400000
 MAGIC = 0x4D575756                      # "VWWM", must match firmware/main/main.cc
-FIRMWARE_DIRS = {'espnn': PROJECT / 'firmware' / 'build', 'ref': PROJECT / 'firmware' / 'build_ref'}
+FIRMWARE_DIRS = {'espnn': PROJECT / 'firmware' / 'build', 'ref': PROJECT / 'firmware' / 'build_ref',
+                 'packed': PROJECT / 'firmware' / 'build_packed'}
+PACKED = '_packed'
 
 
 def esptool(port, *args, cwd=None):
@@ -157,6 +162,9 @@ def ensure_model(port, path):
     buf = Path(path).read_bytes()
     board = Board(port)
     info = board.reset()
+    if Path(path).stem.endswith(PACKED) and not info.get('packed_weights'):
+        board.close()
+        raise SystemExit('this file has packed weights: first run  mcu_run.py --flash-firmware packed')
     if info.get('model_crc32') == zlib.crc32(buf) and info.get('model_ok') and info.get('model_bytes') == len(buf):
         return board, info
     board.close()
@@ -219,7 +227,9 @@ def main():
     from src import metrics, tflite_utils as tu
 
     path = Path(args.tflite)
-    interp = tu.make_interpreter(path, reference_kernels=True)
+    packed = path.stem.endswith(PACKED)
+    pc_path = path.with_name(path.stem[:-len(PACKED)] + '.tflite') if packed else path
+    interp = tu.make_interpreter(pc_path, reference_kernels=True)
     io = tu.io_details(interp)
     board, info = ensure_model(args.port, path)
     if args.arena != 'auto':
@@ -227,7 +237,7 @@ def main():
         if tag != 'INFO':
             raise RuntimeError(f'INIT {args.arena}: {rest}')
         info = json.loads(rest)
-    variant = 'espnn' if info['esp_nn'] else 'ref'
+    variant = 'packed' if info.get('packed_weights') else ('espnn' if info['esp_nn'] else 'ref')
     fp32 = tu.is_float(io)
     if fp32 and variant == 'espnn':
         print('note: FP32 model on the ESP-NN build: ESP-NN only accelerates int8, float ops use the TFLM reference '
@@ -236,6 +246,9 @@ def main():
           f'{info["model"]} ({info["model_bytes"]} B) | arena {info["arena_loc"]}: {info["arena_used_bytes"]} B used')
     if 'input' not in info:
         raise RuntimeError(f'the board has no interpreter: {info.get("model_error")}')
+    if packed:
+        print(f'packed weights: {info["packed_tensors_prepared"]} of {info["packed_tensors"]} tensors are unpacked')
+        assert info['packed_tensors'] == info['packed_tensors_prepared'] > 0
     assert info['input']['type'] == io['input_dtype'], (info['input']['type'], io['input_dtype'])
     assert info['input']['bytes'] == int(np.prod(io['input_shape'])) * (4 if fp32 else 1), 'input size mismatch'
     if not fp32:
@@ -301,7 +314,10 @@ def main():
            'tflite_bytes': path.stat().st_size, 'images': n, 'arena_mode': args.arena,
            'latency_bench_us': bench, 'timing_ms': timing, 'wall_s': round(wall, 1)}
     out_dir, artifact = results_dir(path.stem)
-    pc = load_pc_outputs(out_dir, artifact)
+    pc = load_pc_outputs(out_dir, artifact[:-len(PACKED)] if packed else artifact)
+    if pc is None and n <= 50:
+        pq, pp, _ = tu.run_timed(interp, x[:n], io)
+        pc = {int(i): (float(a[0]), float(a[1]), int(k)) for i, a, k in zip(ids, pq, pp)}
     if pc is not None:
         ref = np.array([pc[int(i)][:2] for i in ids], np.float64)
         ref_pred = np.array([pc[int(i)][2] for i in ids])

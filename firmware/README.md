@@ -21,9 +21,17 @@ The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud)
   free internal heap since boot, i.e. peak use incl. the arena), `heap_psram_total`, `heap_psram_min_free`,
   `arena_internal_reserve` (24 KB kept free) and `main_stack_free_min`. Static RAM and the flash image are build-time
   numbers: `idf.py size --format json2` (saved in `results/firmware/size_espnn.json`, `size_ref.json`).
-* **Two builds:** `build/` with ESP-NN optimized kernels, `build_ref/` with the TFLM portable reference
+* **Three builds:** `build/` with ESP-NN optimized kernels, `build_ref/` with the TFLM portable reference
   kernels (`CONFIG_ESP_TFLITE_MICRO_USE_ESP_NN=n`). Everything else is identical: 240 MHz, QIO flash 80 MHz,
   octal PSRAM 80 MHz, 32 KB I-cache, 64 KB D-cache (64 B lines), `-O2`, no task watchdog, logs at WARN.
+  `build_packed/` (vww_bench 6, `CONFIG_VWW_PACKED_WEIGHTS=y`) is the ESP-NN build plus packed (clustered) weights.
+* **Packed weights:** `scripts/pack_weights.py` stores the weights of clustered convolutions as 1–7 bit indices into small
+  per-channel tables (`main/packed_weights.h`). In the packed build CONV_2D is registered with an unpacking step in front of the
+  regular ESP-NN kernel (`main/packed_conv.cc`): the weights go to a scratch buffer of the arena at every Invoke. TFLM has
+  the same idea built in, as the custom operator `TFLM_DECODE` (lookup table, pruning and Huffman variants) that expands a
+  tensor in front of any kernel; it needs a converter that rewrites the graph, and is the alternative if a standard format is
+  wanted. (The older `USE_TFLM_COMPRESSION` option is not usable here: a generated header is missing in esp-tflite-micro 1.4.4
+  and the ESP-NN kernels do not call it.) The component itself is not modified.
 
 ## Build (ESP-IDF v5.5.6, "ESP-IDF 5.5 PowerShell")
 
@@ -31,12 +39,13 @@ The laptop drives it over the USB-UART bridge (board port "COM", CH343, 2 Mbaud)
 cd firmware
 idf.py -B build     -D SDKCONFIG=build/sdkconfig build
 idf.py -B build_ref -D SDKCONFIG=build_ref/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ref" build
+idf.py -B build_packed -D SDKCONFIG=build_packed/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.packed" build
 ```
 
 ## Use (project venv, from the project root)
 
 ```
-python scripts/mcu_run.py --flash-firmware espnn            # or: ref
+python scripts/mcu_run.py --flash-firmware espnn            # or: ref, packed
 python scripts/mcu_run.py <model.tflite> --limit 50         # smoke test
 python scripts/mcu_run.py <model.tflite>                    # full test split -> results/
 python scripts/mcu_run.py <model.tflite> --bench-only       # latency / RAM only

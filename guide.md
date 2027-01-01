@@ -214,13 +214,14 @@ In the "ESP-IDF 5.5 PowerShell" (or in a normal PowerShell after
 cd firmware
 idf.py -B build     -D SDKCONFIG=build/sdkconfig build                                                          # ESP-NN
 idf.py -B build_ref -D SDKCONFIG=build_ref/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.ref" build   # TFLM reference kernels
+idf.py -B build_packed -D SDKCONFIG=build_packed/sdkconfig -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;sdkconfig.packed" build   # ESP-NN + packed weights
 cd ..
 ```
 
 ### 8b. Run models on the board (board on the "COM" USB-C port, COM3)
 
 ```powershell
-& $py scripts/mcu_run.py --flash-firmware espnn                         # or: ref (write that firmware build)
+& $py scripts/mcu_run.py --flash-firmware espnn                         # or: ref, packed (write that firmware build)
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite" --limit 50       # smoke test: nothing is saved
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite"                  # full test -> results/<run>/int8_mcu_espnn.json
 & $py scripts/mcu_run.py "$students/<run>_int8.tflite" --bench-only     # latency and RAM only
@@ -258,6 +259,24 @@ measured (resume after an interruption; `--redo` to measure again, `--only a,b` 
 Second round (`all_half8`, `late_half8`, `no_b1/3/5/7/9`, `base_samepad`, `ref_09_samepad`): `build` makes only the
 variants not built yet; `bench` measures only the ones not measured yet. `profile` needs the firmware "vww_bench 4"
 (`& $py scripts/mcu_run.py --flash-firmware espnn` after the build of 2026-12-22).
+
+### 8d. Clustered models with packed weights
+
+```powershell
+# a) cost only, no training: group the weights of the last three 1x1 convolutions (b7-b9) and pack them
+& $py scripts/pack_weights.py "$students/<run>_int8.tflite" --cluster 16    # -> ..._int8_cl16.tflite and ..._int8_cl16_packed.tflite
+# b) a model trained with clustering
+& $py scripts/pack_weights.py "$students/<run>_int8.tflite"                 # -> ..._int8_packed.tflite
+
+& $py scripts/mcu_run.py --flash-firmware packed
+& $py scripts/mcu_run.py "$students/<run>_int8_cl16_packed.tflite" --limit 50     # outputs compared with the unpacked file
+& $py scripts/mcu_run.py "$students/<run>_int8_cl16_packed.tflite" --bench-only   # -> results/<run>/int8_cl16_packed_mcu_packed_bench.json
+& $py scripts/mcu_run.py "$students/<run>_int8_cl16_packed.tflite" --profile 20
+```
+
+The `packed` firmware expands the packed weights into the arena at every Invoke and then runs the ESP-NN
+kernel, so the outputs equal those of the unpacked file. It also runs ordinary models (`..._mcu_packed*`), which gives the control
+measurement. The accuracy of files made with `--cluster` is meaningless (no training); do not record it.
 
 ## 9. Order for a new model
 

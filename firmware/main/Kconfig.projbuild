@@ -1,0 +1,11 @@
+menu "vww_bench"
+
+    config VWW_PACKED_WEIGHTS
+        bool "CONV_2D with packed (clustered) weights"
+        default n
+        help
+            Models written by scripts/pack_weights.py store the weights of some convolutions as 1-7 bit indices into
+            per-channel tables; this option unpacks them into the tensor arena at every Invoke, in front of the
+            regular kernel. Used only by the "packed" build (sdkconfig.packed).
+
+endmenu

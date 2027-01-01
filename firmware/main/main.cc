@@ -2,7 +2,8 @@
 //
 // The model is not compiled into the firmware: it lives in the "model" flash partition (written by the laptop
 // with esptool, see scripts/mcu_run.py) behind a 64-byte header, and is memory-mapped from flash. So one firmware
-// build serves every model. Two builds exist: ESP-NN kernels on (default) and off (TFLM reference kernels).
+// build serves every model. Three builds exist: ESP-NN kernels on (default), off (TFLM reference kernels), and
+// "packed": ESP-NN plus CONV_2D with packed (clustered) weights (CONFIG_VWW_PACKED_WEIGHTS, packed_conv.h).
 //
 // Protocol on UART0 (USB-UART bridge, CONFIG_ESP_CONSOLE_UART_BAUDRATE). Commands are text lines; replies are
 // lines starting with '@' (anything else on the line, e.g. boot or TFLM log text, is to be ignored by the host).
@@ -44,6 +45,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#ifdef CONFIG_VWW_PACKED_WEIGHTS
+#include "packed_conv.h"
+#endif
 #include "tensorflow/lite/micro/micro_interpreter.h"
 #include "tensorflow/lite/micro/micro_mutable_op_resolver.h"
 #include "tensorflow/lite/micro/micro_profiler_interface.h"
@@ -51,7 +55,8 @@
 
 namespace {
 
-constexpr const char* kFirmware = "vww_bench 5";   // 3: FP32 models; 4: PROFILE; 5: whole-application memory in INFO
+constexpr const char* kFirmware = "vww_bench 6";   // 3: FP32 models; 4: PROFILE; 5: whole-application memory in INFO;
+                                                   // 6: packed-weights build
 constexpr uart_port_t kUart = UART_NUM_0;
 constexpr uint32_t kMagic = 0x4D575756;            // "VWWM" (little-endian)
 constexpr size_t kInternalReserve = 24 * 1024;     // internal RAM left free when the arena goes there
@@ -131,7 +136,11 @@ void reply(const char* fmt, ...) {
 
 void register_ops(Resolver& r) {
   // Every builtin operator our models may use (conv nets with pooling/GAP heads, residual adds, activations).
+#ifdef CONFIG_VWW_PACKED_WEIGHTS
+  r.AddConv2D(packed::Register_CONV_2D_PACKED());
+#else
   r.AddConv2D();
+#endif
   r.AddDepthwiseConv2D();
   r.AddFullyConnected();
   r.AddAdd();
@@ -216,6 +225,9 @@ const char* init_interpreter(const char* mode) {
   free_interpreter();
   if (!g_model_data || !g_model_crc_ok) return g_model_err[0] ? g_model_err : "no model";
   if (tflite::GetModel(g_model_data)->version() != TFLITE_SCHEMA_VERSION) return "schema version mismatch";
+#ifdef CONFIG_VWW_PACKED_WEIGHTS
+  if (!packed::read_model(tflite::GetModel(g_model_data))) return "bad PACKED_WEIGHTS metadata";
+#endif
   bool want_int = strcmp(mode, "psram") != 0, want_ps = strcmp(mode, "internal") != 0;
   if (want_int) {
     size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -270,6 +282,10 @@ void send_info(const char* tag) {
     n += tensor_json(js + n, cap - n, g_interp->output(0));
     n += snprintf(js + n, cap - n, ",");
   }
+#ifdef CONFIG_VWW_PACKED_WEIGHTS
+  n += snprintf(js + n, cap - n, "\"packed_weights\":true,\"packed_tensors\":%d,\"packed_tensors_prepared\":%d,",
+                packed::listed(), packed::prepared());
+#endif
   // Whole-application memory (vww_bench 5): the heap of the running application, not only the arena. Static RAM
   // (.data/.bss/IRAM) and the flash image are build-time numbers: `idf.py size` (results/firmware/size_*.json).
   // heap_internal_min_free is the lowest free internal heap since boot (includes the arena and every Invoke so far).

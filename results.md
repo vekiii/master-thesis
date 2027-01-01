@@ -3568,12 +3568,15 @@ below it, outside.)
 As a size reduction the method loses to channel pruning also with measured files: 57 is half the gzip size of 52, 65 only 16 %
 smaller at the same accuracy as 57, and 66 is both larger and less accurate than 57. The zeros do not shrink the
 uncompressed file (89,952 B; the 1.5 KB more than in 52 are almost all longer tensor names, which contain the run name), so
-nothing changes in the flash of the board.
+nothing changes in the flash of the board. (Limit added 2027-01-01: this holds for the ordinary `.tflite` used here. Stored as a bit mask
+plus the non-zero weights and expanded at every Invoke, which TFLM supports with its `TFLM_DECODE` operator, 65 would save about
+12 KB and 66 about 20 KB of flash – computed from the number of weights, not built or measured. Both would still be larger than 57,
+and RAM and latency would not improve.)
 
 Side observation: the tensor names take about 19–21 KB of these files (19,349 B of the 88,440 B of 52, counted as printable
 text in the file). They are not needed for the inference, so shorter names would make the file in flash smaller without
 changing the network. Measured 2027-01-01 with `scripts/strip_names.py` (every field except the names unchanged, outputs identical on
-the calibration images: 1,500 for 52, 300 for 54 and 57; latency and RAM on the board not measured yet):
+the calibration images):
 
 | INT8 file | With names | Without names | Change | gzip |
 |---|---:|---:|---:|---:|
@@ -3582,6 +3585,10 @@ the calibration images: 1,500 for 52, 300 for 54 and 57; latency and RAM on the 
 | 57 (smallest) | 60,272 B | 38,688 B | −35.8 % | 24,251 → 23,074 B |
 
 Without the names 57 is 44 % smaller than 52 (with them 32 %): the names hide part of the effect of channel pruning on the file size.
+
+On the board (ESP-NN, `--bench-only`, 2027-01-01) the files without names behave as the originals: 52 23.91 ms (original 23.92), 54
+18.36 ms (18.30), 57 21.82 ms (21.79), arena identical (102,796 / 105,340 / 100,492 B). The differences (≤ 0.07 ms) are
+probably the changed position of the weights in flash. So the smaller size costs nothing.
 
 ### Main model with a third seed (notebooks 67 → 68 → 69 → 70, seed 27, 2026-12-28)
 

@@ -20,6 +20,7 @@ checkpoints/
 # ESP-IDF (dependencies.lock is committed: it pins esp-tflite-micro / esp-nn versions)
 firmware/**/build/
 firmware/**/build_ref/
+firmware/**/build_packed/
 firmware/**/managed_components/
 firmware/**/sdkconfig
 firmware/**/sdkconfig.old

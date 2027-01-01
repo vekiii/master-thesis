@@ -1,0 +1,3 @@
+# Packed-weights build: ESP-NN kernels plus CONV_2D with clustered weights unpacked at every Invoke
+# (applied on top of sdkconfig.defaults)
+CONFIG_VWW_PACKED_WEIGHTS=y
