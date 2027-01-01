@@ -1651,7 +1651,35 @@ ECE 0.016. McNemar (exact, test): **35 vs 27 510 / 493 (+0.21 pp, p = 0.61)**; *
   0.8386 / 0.8386; epoch 80: 35 0.8486, 34 0.8426). The gap at the end (val 0.8586 vs 0.8505 even at 35's best epoch)
   and on the test (+1.18 pp) may therefore be partly a longer schedule rather than AT. A check: continue 35 from its
   final checkpoint with patience 40 (as notebook 29 did for 28) – if it rises to ~0.85 on the test, AT's own share is
-  smaller.
+  smaller. **Checked 2026-12-31 (notebook 87, next section): it does not rise; the caveat is withdrawn.**
+
+### Student: notebook 35 trained longer – early-stopping patience 40 instead of 20 (notebook 87, 2026-12-31)
+
+The check announced in the caveat above, done as notebook 29 did for 28: the final checkpoint of 35 (end of epoch 82, LR 1.25e-4)
+continued with patience 40, nothing else changed. Run `edgedcnet9_bn_rlr_stem8pad_ch128_b2s1_views_es40_96_seed25`. git `2722cb3`.
+20 extra epochs (83–102, 17 min), LR down to 3.1e-5 in the last eight. TF 2.22 (35: 2.21).
+
+**No later epoch beat epoch 62, so the saved model is the model of 35** (test outputs identical on all 8,059 images: 0.8399, val
+0.8486). The equal test accuracy is therefore not a separate measurement. The evidence is in the val curve:
+
+| Mean val accuracy (train accuracy) at each LR | 1e-3 | 5e-4 | 2.5e-4 | 1.25e-4 | 6.25e-5 | 3.1e-5 | 1.6e-5 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **87 = 35 continued (CE)** | 0.788 (0.795) | 0.8435 (0.856) | 0.8476 (0.863) | 0.8479 (0.866) | 0.8482 (0.867) | 0.8480 (0.868) | – |
+| 34 (CE + AT) | 0.801 (0.813) | 0.8456 (0.865) | 0.8552 (0.870) | 0.8557 (0.874) | 0.8584 (0.875) | 0.8584 (0.876) | 0.8584 (0.877) |
+| 38 (FitNets start, CE) | 0.687 (0.826) | 0.8270 (0.867) | 0.8535 (0.877) | 0.8556 (0.882) | 0.8601 (0.885) | 0.8622 (0.886) | 0.8610 (0.887) |
+
+**Analysis.**
+
+* **35 had converged.** Three further LR halvings change nothing: val accuracy stays at 0.848, val CE at 0.342–0.348, and no epoch
+  after 82 exceeds the earlier maximum (0.8505). A longer training by this recipe does not lift the control, as for 28 (notebook 29).
+* **The length of the training does not explain the gain of AT.** At equal LR, from 2.5e-4 down, 34 is 0.8–1.0 pp above the
+  continued control on val, in line with the +1.18 pp on test (p = 0.0025). The caveat on 34 vs 35 is withdrawn.
+* **The same holds for the other findings that use 35 as the control:** Hinton KD (+1.35 pp, three seeds) and the FitNets start
+  (38, 40, 46, 68, 72: +1.8 to +2.6 pp).
+* **What remains open for AT: one seed.** 34 and 35 exist with seed 25 only, and a seed moves the test accuracy by ~0.3–0.5 pp.
+* **Correction to the trainability finding:** the train accuracy of 35 at its best epoch (0.855) was measured early, at LR
+  5e-4. At convergence the random start reaches 0.868 (mean of the last eight epochs; 27: 0.858), the FitNets starts
+  0.878–0.894 (mean of five 0.885). The gap in fit is about 2 pp, not 3; the val and test gaps do not change.
 
 ### FitNets stage 1: hint training of the stride-1 student against MobileNetV2 96 (notebook 36, 2026-12-18)
 
@@ -2342,6 +2370,10 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
 | 72 (added 2026-12-29) | as 40 with seed 28 (stage 1 = notebook 71) | 0.875 | 0.864 | 0.8579 | 72 (52) |
 | For reference: 28 (Hinton KD, random start) | random (seed 25) | 0.872 | 0.863 | 0.8563 | 148 (128) |
 
+Train accuracy at convergence (mean of the last eight epochs, added 2026-12-31): random start 0.858 (27) and 0.868 (87 = 35 continued),
+FitNets start 0.887 / 0.885 / 0.882 / 0.894 / 0.878 (38 / 40 / 46 / 68 / 72). The 0.855 of 35 is its best epoch, early in the LR schedule; compared at
+convergence the gap in fit is about 2 pp, not 3.
+
 * **Two different limits:** *capacity* is what the network can represent – if it were the limit, the only way forward
   would be a larger or different network; *trainability* is what the optimizer finds from a random start. Until
   notebook 38 only the second had been observed, and it was read as the first.
@@ -2356,7 +2388,7 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
   from scratch on VWW was not run). **For the tiny student the hint start changes the end point, not only the speed:**
   from a random start the network was trained to convergence (27: LR down to 1.6e-5, 114 epochs; a longer schedule did
   not help the KD student either, notebook 29) and still stopped at 0.858 train accuracy, while the hint start ends at
-  0.885 (35 → 38; the planned continuation of 35 with patience 40 checks this for 35 itself). Stated this way: **trained from scratch, the network stops at ~84 %; pre-trained from the teacher's
+  0.885 (35 → 38; 35 continued with patience 40, notebook 87: converged at 0.868 train accuracy and 0.848 val accuracy). Stated this way: **trained from scratch, the network stops at ~84 %; pre-trained from the teacher's
   features, the same network reaches ~86 %** (35 → 38). This is a stronger and more useful claim than "the network is
   too small", because the gain comes **without enlarging the model – no cost in latency, arena or Flash on the
   ESP32-S3** (same architecture and parameters as 28: 42.8 ms, 103 KB arena with ESP-NN).
@@ -2399,8 +2431,8 @@ TAKD" part is stated as final. The capacity part rests on (a) and (c) as well an
   best-calibrated (ECE 0.024), but the weakest.
 * **The same on the 09 student:** KD + AT (22) = KD (12b), −0.10 pp, p = 0.83.
 * **Caveats:** one seed per cell; 34 trained 47 epochs longer than its control 35 (the AT term delays early
-  stopping), and at equal epochs their curves were level, so part of AT's solo gain may be training length (check:
-  35 continued with patience 40, planned).
+  stopping). Checked with notebook 87 (35 continued with patience 40): the control had converged, and at equal LR 34
+  stays 0.8–1.0 pp above it on val, so AT's solo gain is not training length.
 
 ## Structured pruning – design notes (2026-12-22, before any pruning run)
 
@@ -3880,6 +3912,7 @@ in the training notebook (not a deployable file).
 | 28 + attention transfer β 50 (notebook 33) @96 | Keras float32 | Colab T4 | 0.8548 | 0.8543 | 0.8345 | 0.8442 | 0.8730 | 0.9283 | 3171 / 541 / 3718 / 629 |
 | 27 on the stored views + attention transfer β 50, no KD (notebook 34) @96 | Keras float32 | Colab T4 | 0.8517 | 0.8569 | 0.8229 | 0.8396 | 0.8774 | 0.9268 | 3127 / 522 / 3737 / 673 |
 | 27 on the stored views (CE, α = 0 control, notebook 35) @96 | Keras float32 | Colab T4 | 0.8399 | 0.8511 | 0.8005 | 0.8251 | 0.8751 | 0.9184 | 3042 / 532 / 3727 / 758 |
+| Same, trained longer (patience 40, notebook 87; best epoch unchanged, the same model as 35) @96 | Keras float32 | Colab T4 | 0.8399 | 0.8511 | 0.8005 | 0.8251 | 0.8751 | 0.9184 | 3042 / 532 / 3727 / 758 |
 | FitNets stage 2 + Hinton KD (28 from the hint-trained weights, notebook 37) @96 | Keras float32 | Colab T4 | 0.8620 | 0.8630 | 0.8408 | 0.8518 | 0.8810 | 0.9372 | 3195 / 507 / 3752 / 605 |
 | FitNets stage 2 without KD (CE on the stored views from the hint-trained weights, notebook 38) @96 | Keras float32 | Colab T4 | 0.8615 | 0.8643 | 0.8379 | 0.8509 | 0.8826 | 0.9359 | 3184 / 500 / 3759 / 616 |
 | FitNets stage 2 without KD from the 1×1-regressor hint training (notebook 40) @96 | Keras float32 | Colab T4 | **0.8657** | 0.8830 | 0.8245 | 0.8527 | 0.9026 | 0.9328 | 3133 / 415 / 3844 / 667 |
