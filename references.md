@@ -116,6 +116,12 @@ citing.
 * T.-J. Yang et al., "NetAdapt: Platform-Aware Neural Network Adaptation for Mobile Applications", ECCV 2018.
   arXiv:1804.03230. Pruning guided by measured latency on the target device (our latency table).
 
+## Weight clustering
+
+* S. Han, H. Mao, W. J. Dally, "Deep Compression: Compressing Deep Neural Networks with Pruning, Trained Quantization
+  and Huffman Coding", ICLR 2016. arXiv:1510.00149. Weight sharing: k-means groups, each weight stored as an index into a
+  table (notebooks 88 and 89; ours has one table per output channel). *(Details from memory, to be checked.)*
+
 ## Deployment and quantization
 
 * R. David et al., "TensorFlow Lite Micro: Embedded Machine Learning on TinyML Systems", MLSys 2021.
